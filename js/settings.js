@@ -61,6 +61,9 @@ export async function renderSettings(root) {
             <label class="switch"><input type="checkbox" id="convertAbsenceExcused" ${settings.convertAbsenceToExcused ? "checked" : ""}><i></i></label>
           </div>
           <div class="callout info" style="margin-top:10px;font-size:.78rem">لا يغيّر هذا الخيار الأعذار المسجلة يدوياً سابقاً، بل يحوّل الغياب بدون عذر فقط، مع إمكانية الرجوع.</div>
+          <div class="btn-row" style="margin-top:12px">
+            <button type="button" class="btn primary" id="applyAbsenceConversion">${icon("file", 18)} تحويل السجلات السابقة الآن</button>
+          </div>
         </div>
       </section>
 
@@ -217,7 +220,7 @@ export async function renderSettings(root) {
       <section class="section-card span-2">
         <div class="section-head"><div class="section-title">${icon("info", 24)}<div><h2>عن النظام</h2></div></div></div>
         <div class="section-body">
-          <p class="legal">راصد — نظام رصد الغياب والتأخر اليومي. يعمل دون إنترنت، ويحفظ فوراً في المتصفح. الإصدار 3.22.0 — العام الدراسي ${escapeHtml(settings.academicYear || "1448")}هـ.</p>
+          <p class="legal">راصد — نظام رصد الغياب والتأخر اليومي. يعمل دون إنترنت، ويحفظ فوراً في المتصفح. الإصدار 3.23.0 — العام الدراسي ${escapeHtml(settings.academicYear || "1448")}هـ.</p>
           <p class="legal">مبني وفق إجراءات وزارة التعليم للتعامل مع الطلبة المتغيبين (المادتان 33 و34) ودليل قواعد السلوك والمواظبة.</p>
           <div class="btn-row" style="margin-top:12px"><a class="btn ghost" href="./guide.html" target="_blank" rel="noopener">${icon("book", 20)} دليل الاستخدام الكامل</a><a class="btn ghost" href="./whatsapp-extension.zip" download>${icon("download", 20)} تحميل إضافة واتساب</a></div>
         </div>
@@ -392,6 +395,23 @@ function bindDisplay(settings) {
     } finally {
       e.target.disabled = false;
     }
+  });
+  $("#applyAbsenceConversion")?.addEventListener("click", async e => {
+    const ok = await confirmDialog({
+      title: "تحويل السجلات السابقة",
+      message: "سيتم تحويل جميع سجلات الغياب بدون عذر المحفوظة سابقاً إلى غياب بعذر، مع إمكانية الرجوع لاحقاً. هل تريد المتابعة؟",
+      confirmText: "تحويل الآن", kind: "warn", iconName: "file"
+    });
+    if (!ok) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const res = await setAbsenceConversion(true);
+      const check = $("#convertAbsenceExcused"); if (check) check.checked = true;
+      toast(`تم تحويل ${fmt(res.changed)} سجل سابق إلى «بعذر».`, { type: "ok", duration: 5200 });
+    } catch (err) {
+      toast("تعذر تحويل السجلات: " + (err.message || err), { type: "error", duration: 6500 });
+    } finally { btn.disabled = false; }
   });
   $("#roundStudentCards")?.addEventListener("change", async e => {
     await saveSettings({ roundStudentCards: e.target.checked });
