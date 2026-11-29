@@ -13,7 +13,15 @@ let progressHandler = null;
 
 function templateFor(mode, template) {
   if (mode === "late" && !String(template || "").includes("{lateTime}")) return DEFAULT_SETTINGS.lateMessage;
-  return String(template || "");
+  let t = String(template || "");
+  if (mode === "absence") {
+    t = t
+      .replace(/[^\n]*\{link\}[^\n]*/g, "")
+      .replace(/[^\n]*(?:تقديم|إرسال) عذر[^\n]*/g, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+  return t;
 }
 function directLink(student, text, channel = "web") {
   const phone = normalizePhone(student.phone);
@@ -37,7 +45,7 @@ export async function renderWhatsApp(root) {
     state.selected = new Set(rows.map(r => r.studentId));
     root.innerHTML = `
       <div class="admin-head">
-        <div><h1>رسائل واتساب</h1><p>إرسال إشعارات الغياب والتأخر لأولياء الأمور مع رابط تقديم العذر.</p></div>
+        <div><h1>رسائل واتساب</h1><p>إرسال إشعارات الغياب والتأخر لأولياء الأمور.</p></div>
         <div class="admin-head-actions">
           <span class="badge ${state.detected ? "green" : "gray"}" id="extBadge">${state.detected ? "الإضافة متصلة" : "الإضافة غير متصلة"}</span>
           <a class="btn ghost" href="#/admin/whatsapp-help">${icon("info", 20)} تركيب الإضافة</a>
@@ -81,11 +89,11 @@ export async function renderWhatsApp(root) {
         </div>
 
         <div class="section-card">
-          <div class="section-head"><div class="section-title">${icon("message", 24)}<div><h2>نص الرسالة</h2><p>يُرسل لكل ولي أمر برابط عذر خاص بابنه.</p></div></div></div>
+          <div class="section-head"><div class="section-title">${icon("message", 24)}<div><h2>نص الرسالة</h2><p>نص الإشعار المرسل لولي الأمر.</p></div></div></div>
           <div class="section-body">
             <textarea class="input" id="waTemplate" rows="9">${escapeHtml(state.template)}</textarea>
             <div class="callout info" style="margin-top:10px;font-size:.76rem">
-              المتغيرات: <b>{name}</b> اسم الطالب · <b>{hijri}</b> التاريخ الهجري · <b>{gregorian}</b> الميلادي · <b>{weekday}</b> اليوم · <b>{link}</b> رابط العذر · <b>{school}</b> اسم المدرسة
+              المتغيرات: <b>{name}</b> اسم الطالب · <b>{hijri}</b> التاريخ الهجري · <b>{gregorian}</b> الميلادي · <b>{weekday}</b> اليوم · <b>{school}</b> اسم المدرسة
             </div>
             <div class="btn-row" style="margin-top:14px">
               <button class="btn primary" id="autoSend" ${state.channel === "web" && !state.detected ? "disabled" : ""}>${icon("whatsapp", 20)} ${state.channel === "app" ? "فتح المحادثات في التطبيق" : "إرسال تلقائي عبر الإضافة"}</button>
@@ -211,12 +219,16 @@ function detectExtension() {
 
 /* ---------------- الإرسال التلقائي ---------------- */
 async function startAuto(selected, state, settings, smap) {
+  if (state.sending) return;
   if (!extensionDetected) { toast("ثبّت إضافة كروم أولاً، أو استخدم الإرسال اليدوي.", { type: "warn" }); return; }
   const items = selected.map(x => {
     const s = smap.get(x.id);
     return { sid: s.id, name: s.name, wa: normalizePhone(s.phone), text: buildMessage(s, state.date, state.mode, state.template, settings, state.lateTimes?.get(s.id) || "") };
   }).filter(x => x.wa);
   if (!items.length) { toast("لا توجد أرقام صالحة.", { type: "warn" }); return; }
+  state.sending = true;
+  const autoBtn = $("#autoSend");
+  if (autoBtn) autoBtn.disabled = true;
   const min = 2, max = 5;
   await saveSettings({ whatsapp: { ...settings.whatsapp, min, max } });
   const listEl = items.map((it, i) => `<div class="log-row" data-row="${it.sid}"><span class="ic">${icon("clock", 18)}</span><span class="grow">${escapeHtml(it.name)}</span><span class="badge gray" data-status="${it.sid}">بانتظار الدور</span></div>`).join("");
@@ -234,6 +246,9 @@ async function startAuto(selected, state, settings, smap) {
     if (!p) return;
     if (p.done) {
       const s = p.summary || {};
+      state.sending = false;
+      const auto = $("#autoSend");
+      if (auto && extensionDetected) auto.disabled = false;
       $("#sendLog") && ($("#sendLog").innerHTML = `<div class="callout ok">انتهى الإرسال — نجح ${fmt(s.sent || 0)} وفشل ${fmt(s.failed || 0)}.</div>`);
       toast(`انتهى الإرسال: ${fmt(s.sent || 0)} نجاح، ${fmt(s.failed || 0)} فشل.`, { type: s.failed ? "warn" : "ok" });
       progressHandler = null;
