@@ -1,5 +1,5 @@
 /* راصد — Service Worker (عمل كامل دون إنترنت) */
-const VERSION = "rased-v3.20.0";
+const VERSION = "rased-v3.21.0";
 const ASSETS = [
   "./",
   "./index.html",
