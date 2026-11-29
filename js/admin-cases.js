@@ -449,7 +449,7 @@ export async function renderNoor(root, settings) {
       <div><h1>جسر نور — رصد الغياب مباشرة</h1><p>جهّز بيانات الغياب من راصد، ثم رصدها في صفحة المواظبة بنور بعد تسجيل دخولك الرسمي.</p></div>
       <div class="admin-head-actions">
         <a class="btn ghost" href="${NOOR_URL}" target="_blank" rel="noopener">${icon("external", 20)} فتح نور</a>
-        <a class="btn primary" href="./noor-bridge-extension.zip?v=110" download="noor-bridge-extension.zip">${icon("download", 20)} تحميل جسر نور</a>
+        <a class="btn primary" href="./noor-bridge-extension.zip?v=120" download="noor-bridge-extension.zip">${icon("download", 20)} تحميل جسر نور</a>
       </div>
     </div>
 
