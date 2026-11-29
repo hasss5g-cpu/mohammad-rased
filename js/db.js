@@ -349,9 +349,7 @@ export async function bulkImportAttendance(records, { overwrite = true, by = "no
   return { imported: ops.length, skipped, total: records.length };
 }
 
-export async function setAbsenceConversion(enabled) {
-  const on = !!enabled;
-  await saveSettings({ convertAbsenceToExcused: on });
+async function applyAbsenceConversion(on) {
   const rows = await getRangeRecords("2000-01-01", "2100-12-31", { mode: "absence", status: "absent" });
   const now = Date.now();
   const ops = [];
@@ -372,6 +370,15 @@ export async function setAbsenceConversion(enabled) {
     broadcast("changed", { store: "attendance", mode: "absence" });
   }
   return { enabled: on, changed: ops.length };
+}
+export async function setAbsenceConversion(enabled) {
+  const on = !!enabled;
+  await saveSettings({ convertAbsenceToExcused: on });
+  return applyAbsenceConversion(on);
+}
+export async function reconcileAbsenceConversion() {
+  const settings = await getSettings();
+  return applyAbsenceConversion(settings.convertAbsenceToExcused === true);
 }
 
 function lateStamp() {
