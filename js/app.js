@@ -2,7 +2,7 @@
    راصد — نقطة الدخول والتوجيه
    ============================================================ */
 import { $, fmt, todayISO, formatHijri, weekdayName, icon } from "./core.js";
-import { initDB, getSettings, hasDemoData, applyExcusedRoster, autoBackupIfDue, events as dbEvents } from "./db.js";
+import { initDB, getSettings, hasDemoData, applyExcusedRoster, autoBackupIfDue, reconcileAbsenceConversion, events as dbEvents } from "./db.js";
 import { initSync, getState, syncNow, state as syncState } from "./sync.js";
 import { applySyncChip, toast, modal, headerHTML } from "./ui.js";
 import { renderHome, renderStagePicker, renderAttendance } from "./attendance.js";
@@ -189,6 +189,7 @@ async function boot() {
     await initDB();
     const settings = await getSettings();
     try { await applyExcusedRoster(todayISO()); } catch (e) { console.warn("excused auto", e); }
+    try { await reconcileAbsenceConversion(); } catch (e) { console.warn("absence conversion", e); }
     document.documentElement.lang = "ar";
     if (settings.school?.name) document.title = `راصد — ${settings.school.name}`;
   } catch (e) {
