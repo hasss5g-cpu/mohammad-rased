@@ -24,7 +24,6 @@ import { printDailyReport } from "./print.js";
 
 const TABS = [
   { id: "overview", label: "النظرة العامة", icon: "grid" },
-  { id: "students", label: "قاعدة الطلاب", icon: "users" },
   { id: "records", label: "سجل الغياب", icon: "clipboard" },
   { id: "late-log", label: "سجل التأخر", icon: "clock" },
   { id: "import-absence", label: "استيراد الغياب", icon: "upload" },
@@ -56,13 +55,14 @@ const isAuthed = (settings) => {
 export async function renderAdmin(root, tab = "overview") {
   const settings = await getSettings();
   if (!isAuthed(settings)) return renderLogin(root, settings, tab);
-  if (!TABS.some(t => t.id === tab) && tab !== "whatsapp-help" && tab !== "excused-roster") tab = "overview";
+  if (!TABS.some(t => t.id === tab) && !["students", "whatsapp-help", "excused-roster"].includes(tab)) tab = "overview";
+  const activeTab = tab === "students" ? "settings" : tab;
   root.innerHTML = `
     ${headerHTML({ compact: true, back: true })}
     <div class="admin-shell">
       <div class="admin-tabs" role="tablist" aria-label="أقسام الإدارة">
         <div class="admin-tabs-inner">
-          ${TABS.map(t => `<a class="admin-tab ${tab === t.id ? "active" : ""}" href="#/admin/${t.id}" role="tab" aria-selected="${tab === t.id}">${icon(t.icon, 20)} ${t.label}</a>`).join("")}
+          ${TABS.map(t => `<a class="admin-tab ${activeTab === t.id ? "active" : ""}" href="#/admin/${t.id}" role="tab" aria-selected="${activeTab === t.id}">${icon(t.icon, 20)} ${t.label}</a>`).join("")}
           <button class="btn ghost sm" id="lockAdmin" style="margin-inline-start:auto;flex:none">${icon("lock", 18)} قفل</button>
         </div>
       </div>
@@ -566,6 +566,7 @@ async function renderStudents(root, settings) {
     <div class="admin-head">
       <div><h1>قاعدة الطلاب</h1><p>${fmt(all.length)} طالباً في ${fmt(new Set(all.map(s => `${s.stageId}-${s.classNo}`)).size)} فصلاً — يمكنك التعديل والإضافة والاستيراد.</p></div>
       <div class="admin-head-actions">
+        <a class="btn ghost" href="#/admin/settings">${icon("back", 20)} الإعدادات</a>
         <button class="btn primary" id="addStudent">${icon("plus", 20)} إضافة طالب</button>
         <button class="btn ghost" id="importStudents">${icon("upload", 20)} استيراد</button>
         <button class="btn ghost" id="exportStudents">${icon("download", 20)} تصدير</button>
