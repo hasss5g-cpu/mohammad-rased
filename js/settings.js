@@ -8,7 +8,8 @@ import {
 import {
   getSettings, saveSettings, listHolidays, addHolidayRange, removeHoliday, exportAll, importAll,
   clearDemoData, resetAttendance, hasDemoData, listStudents, getResolvedCases, restoreCase, caseResolutionKey,
-  getAutoBackups, saveAutoBackup, getAutoBackup, deleteAutoBackup, listExcusedRoster, setAbsenceConversion
+  getAutoBackups, saveAutoBackup, getAutoBackup, deleteAutoBackup, listExcusedRoster, setAbsenceConversion,
+  setFutureAbsenceConversion
 } from "./db.js";
 import { createCloud, connectCloud, disconnectCloud, copyCode, syncNow, getState } from "./sync.js";
 import { SHARED_SYNC_CODE } from "./shared-cloud.js";
@@ -61,8 +62,12 @@ export async function renderSettings(root) {
             <label class="switch"><input type="checkbox" id="convertAbsenceExcused" ${settings.convertAbsenceToExcused ? "checked" : ""}><i></i></label>
           </div>
           <div class="callout info" style="margin-top:10px;font-size:.78rem">لا يغيّر هذا الخيار الأعذار المسجلة يدوياً سابقاً، بل يحوّل الغياب بدون عذر فقط، مع إمكانية الرجوع.</div>
+          <div class="legal" id="absenceConversionState" style="margin-top:8px;font-weight:700">
+            الحالة الحالية: ${settings.convertAbsenceToExcused ? "التحويل مفعّل على كل الحالات" : settings.convertFutureAbsences ? "التحويل مفعّل على الحالات القادمة فقط" : "التحويل غير مفعّل"}
+          </div>
           <div class="btn-row" style="margin-top:12px">
-            <button type="button" class="btn primary" id="applyAbsenceConversion">${icon("file", 18)} تحويل السجلات السابقة الآن</button>
+            <button type="button" class="btn primary" id="applyAbsenceConversion">${icon("file", 18)} تحويل الحالات</button>
+            <button type="button" class="btn ghost" id="applyFutureConversion">${icon("calendar", 18)} تحويل الحالات القادمة بعد تاريخ اليوم</button>
           </div>
         </div>
       </section>
@@ -220,7 +225,7 @@ export async function renderSettings(root) {
       <section class="section-card span-2">
         <div class="section-head"><div class="section-title">${icon("info", 24)}<div><h2>عن النظام</h2></div></div></div>
         <div class="section-body">
-          <p class="legal">راصد — نظام رصد الغياب والتأخر اليومي. يعمل دون إنترنت، ويحفظ فوراً في المتصفح. الإصدار 3.23.0 — العام الدراسي ${escapeHtml(settings.academicYear || "1448")}هـ.</p>
+          <p class="legal">راصد — نظام رصد الغياب والتأخر اليومي. يعمل دون إنترنت، ويحفظ فوراً في المتصفح. الإصدار 3.24.0 — العام الدراسي ${escapeHtml(settings.academicYear || "1448")}هـ.</p>
           <p class="legal">مبني وفق إجراءات وزارة التعليم للتعامل مع الطلبة المتغيبين (المادتان 33 و34) ودليل قواعد السلوك والمواظبة.</p>
           <div class="btn-row" style="margin-top:12px"><a class="btn ghost" href="./guide.html" target="_blank" rel="noopener">${icon("book", 20)} دليل الاستخدام الكامل</a><a class="btn ghost" href="./whatsapp-extension.zip" download>${icon("download", 20)} تحميل إضافة واتساب</a></div>
         </div>
@@ -371,6 +376,24 @@ function bindAutoBackups(root) {
 }
 
 function bindDisplay(settings) {
+  const setConversionState = text => { const el = $("#absenceConversionState"); if (el) el.textContent = `الحالة الحالية: ${text}`; };
+  $("#applyFutureConversion")?.addEventListener("click", async e => {
+    const ok = await confirmDialog({
+      title: "تحويل الحالات القادمة",
+      message: "سيتم تفعيل تحويل الغياب إلى «بعذر» للحالات القادمة بعد تاريخ اليوم فقط، دون تعديل السجلات السابقة. هل تريد المتابعة؟",
+      confirmText: "تفعيل", kind: "warn", iconName: "calendar"
+    });
+    if (!ok) return;
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      await setFutureAbsenceConversion();
+      const check = $("#convertAbsenceExcused"); if (check) check.checked = false;
+      setConversionState("التحويل مفعّل على الحالات القادمة فقط");
+      toast("تم تفعيل تحويل الغياب القادم إلى «بعذر» دون المساس بالسجلات السابقة.", { type: "ok", duration: 5200 });
+    } catch (err) {
+      toast("تعذر تفعيل التحويل: " + (err.message || err), { type: "error", duration: 6500 });
+    } finally { btn.disabled = false; }
+  });
   $("#convertAbsenceExcused")?.addEventListener("change", async e => {
     const on = e.target.checked;
     const ok = await confirmDialog({
@@ -386,6 +409,7 @@ function bindDisplay(settings) {
     e.target.disabled = true;
     try {
       const res = await setAbsenceConversion(on);
+      setConversionState(on ? "التحويل مفعّل على كل الحالات" : "التحويل غير مفعّل");
       toast(on
         ? `تم تحويل ${fmt(res.changed)} سجل غياب إلى «بعذر».`
         : `تم إرجاع ${fmt(res.changed)} سجل إلى «بدون عذر» وفق الإدخال السابق.`, { type: "ok", duration: 5200 });
@@ -408,6 +432,7 @@ function bindDisplay(settings) {
     try {
       const res = await setAbsenceConversion(true);
       const check = $("#convertAbsenceExcused"); if (check) check.checked = true;
+      setConversionState("التحويل مفعّل على كل الحالات");
       toast(`تم تحويل ${fmt(res.changed)} سجل سابق إلى «بعذر».`, { type: "ok", duration: 5200 });
     } catch (err) {
       toast("تعذر تحويل السجلات: " + (err.message || err), { type: "error", duration: 6500 });
