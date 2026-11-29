@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS = {
   allowHolidayRecording: false,
   roundStudentCards: true,
   convertAbsenceToExcused: false,
+  convertFutureAbsences: false,
   schoolWhatsApp: "",
   excuseSecret: "rased-1448-mohammed-alrashid",
   excuseMessage: "السلام عليكم ورحمة الله وبركاته،\nنود إفادتكم بأن ابنكم {name} تغيب عن المدرسة يوم {weekday} الموافق {hijri}هـ ({gregorian}).\nنأمل منكم متابعة انتظام ابنكم في الوقت المحدد.\nولكم منا جزيل الشكر والتقدير.\nمدرسة {school}",
@@ -322,7 +323,8 @@ export async function getStatus(date, studentId, mode) {
 }
 export async function bulkImportAttendance(records, { overwrite = true, by = "noor-import" } = {}) {
   const now = Date.now();
-  const conversion = (await getSettings()).convertAbsenceToExcused === true;
+  const cfg = await getSettings();
+  const conversion = cfg.convertAbsenceToExcused === true || cfg.convertFutureAbsences === true;
   const ops = [];
   const rosterCache = new Map();
   let skipped = 0;
@@ -373,12 +375,18 @@ async function applyAbsenceConversion(on) {
 }
 export async function setAbsenceConversion(enabled) {
   const on = !!enabled;
-  await saveSettings({ convertAbsenceToExcused: on });
+  await saveSettings({ convertAbsenceToExcused: on, convertFutureAbsences: false });
   return applyAbsenceConversion(on);
+}
+export async function setFutureAbsenceConversion() {
+  await saveSettings({ convertAbsenceToExcused: false, convertFutureAbsences: true });
+  return { enabled: true, changed: 0 };
 }
 export async function reconcileAbsenceConversion() {
   const settings = await getSettings();
-  return applyAbsenceConversion(settings.convertAbsenceToExcused === true);
+  if (settings.convertAbsenceToExcused === true) return applyAbsenceConversion(true);
+  if (settings.convertFutureAbsences === true) return { enabled: true, changed: 0 };
+  return applyAbsenceConversion(false);
 }
 
 function lateStamp() {
@@ -400,7 +408,8 @@ export async function setStatus({ date, studentId, stageId, classNo, mode, statu
   const existing = await get("attendance", id);
   const late = mode === "late" && status === "late" ? lateStamp() : null;
   const autoExcused = status === "absent" ? (await excusedSetForDate(date)).has(studentId) : false;
-  const conversion = status === "absent" ? (await getSettings()).convertAbsenceToExcused === true : false;
+  const cfg = status === "absent" ? await getSettings() : null;
+  const conversion = !!(cfg && (cfg.convertAbsenceToExcused === true || cfg.convertFutureAbsences === true));
   if (status === "present") {
     if (existing) {
       await put("attendance", { ...existing, status: "present", excused: false, autoExcused: false, convertedExcused: false, lateAt: null, lateTime: "", updatedAt: Date.now(), by, demo: false });
@@ -426,7 +435,8 @@ export async function setExcused({ date, studentId, excused }) {
   const id = attendanceId(date, studentId, "absence");
   const rec = await get("attendance", id);
   if (!rec || rec.deleted) return false;
-  const conversion = (await getSettings()).convertAbsenceToExcused === true;
+  const cfg = await getSettings();
+  const conversion = cfg.convertAbsenceToExcused === true || cfg.convertFutureAbsences === true;
   const value = conversion ? true : !!excused;
   await put("attendance", { ...rec, excused: value, autoExcused: false, convertedExcused: conversion ? true : false, updatedAt: Date.now(), demo: false });
   await markPending(1);
@@ -439,7 +449,8 @@ export async function bulkSetStatus({ date, stageId, classNo, mode, status, by =
   const now = Date.now();
   const late = mode === "late" && status === "late" ? lateStamp() : null;
   const roster = status === "absent" ? await excusedSetForDate(date) : new Set();
-  const conversion = status === "absent" && (await getSettings()).convertAbsenceToExcused === true;
+  const cfg = status === "absent" ? await getSettings() : null;
+  const conversion = status === "absent" && !!(cfg && (cfg.convertAbsenceToExcused === true || cfg.convertFutureAbsences === true));
   const ops = [];
   if (status === "present") {
     for (const [sid, rec] of existing) {
