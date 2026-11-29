@@ -21,6 +21,9 @@ export async function renderSettings(root) {
   const resolvedCases = await getResolvedCases();
   const autoBackups = await getAutoBackups();
   const excusedCount = (await listExcusedRoster()).length;
+  const students = await listStudents({ includeInactive: true });
+  const activeStudents = students.filter(s => s.active !== false);
+  const classCount = new Set(activeStudents.map(s => `${s.stageId}-${s.classNo}`)).size;
   const st = getState();
   const demo = await hasDemoData();
   const school = settings.school || {};
@@ -32,6 +35,19 @@ export async function renderSettings(root) {
       <div class="admin-head-actions"><a class="btn ghost" href="#/admin">${icon("back", 20)} لوحة الإدارة</a></div></div>
 
     <div class="settings-grid">
+      <section class="section-card span-2">
+        <div class="section-head"><div class="section-title">${icon("users", 24)}<div><h2>قاعدة الطلاب</h2><p>إدارة أسماء الطلاب وأرقام الجوال والصفوف والفصول.</p></div></div></div>
+        <div class="section-body">
+          <div class="callout info" style="margin:0">
+            قاعدة الطلاب تحتوي <b>${fmt(activeStudents.length)}</b> طالباً نشطاً في <b>${fmt(classCount)}</b> فصلاً.
+            ${students.length !== activeStudents.length ? ` ويوجد ${fmt(students.length - activeStudents.length)} طالباً غير نشط.` : ""}
+          </div>
+          <div class="btn-row" style="margin-top:12px">
+            <a class="btn primary" href="#/admin/students">${icon("users", 20)} فتح قاعدة الطلاب</a>
+          </div>
+        </div>
+      </section>
+
       <section class="section-card span-2">
         <div class="section-head"><div class="section-title">${icon("heart", 24)}<div><h2>طلاب ذوي الأعذار</h2><p>الطلاب الذين يُحوَّل غيابهم إلى «بعذر» تلقائياً عند تسجيله.</p></div></div></div>
         <div class="section-body">
@@ -225,7 +241,7 @@ export async function renderSettings(root) {
       <section class="section-card span-2">
         <div class="section-head"><div class="section-title">${icon("info", 24)}<div><h2>عن النظام</h2></div></div></div>
         <div class="section-body">
-          <p class="legal">راصد — نظام رصد الغياب والتأخر اليومي. يعمل دون إنترنت، ويحفظ فوراً في المتصفح. الإصدار 3.25.0 — العام الدراسي ${escapeHtml(settings.academicYear || "1448")}هـ.</p>
+          <p class="legal">راصد — نظام رصد الغياب والتأخر اليومي. يعمل دون إنترنت، ويحفظ فوراً في المتصفح. الإصدار 3.26.0 — العام الدراسي ${escapeHtml(settings.academicYear || "1448")}هـ.</p>
           <p class="legal">مبني وفق إجراءات وزارة التعليم للتعامل مع الطلبة المتغيبين (المادتان 33 و34) ودليل قواعد السلوك والمواظبة.</p>
           <div class="btn-row" style="margin-top:12px"><a class="btn ghost" href="./guide.html" target="_blank" rel="noopener">${icon("book", 20)} دليل الاستخدام الكامل</a><a class="btn ghost" href="./whatsapp-extension.zip" download>${icon("download", 20)} تحميل إضافة واتساب</a></div>
         </div>
