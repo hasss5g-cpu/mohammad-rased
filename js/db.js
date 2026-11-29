@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   recorderPasswordHash: "ctm3g91o5ud47",
   allowHolidayRecording: false,
   roundStudentCards: true,
+  convertAbsenceToExcused: false,
   schoolWhatsApp: "",
   excuseSecret: "rased-1448-mohammed-alrashid",
   excuseMessage: "السلام عليكم ورحمة الله وبركاته،\nنود إفادتكم بأن ابنكم {name} تغيب عن المدرسة يوم {weekday} الموافق {hijri}هـ ({gregorian}).\nنأمل منكم متابعة انتظام ابنكم في الوقت المحدد.\nولكم منا جزيل الشكر والتقدير.\nمدرسة {school}",
@@ -321,6 +322,7 @@ export async function getStatus(date, studentId, mode) {
 }
 export async function bulkImportAttendance(records, { overwrite = true, by = "noor-import" } = {}) {
   const now = Date.now();
+  const conversion = (await getSettings()).convertAbsenceToExcused === true;
   const ops = [];
   const rosterCache = new Map();
   let skipped = 0;
@@ -334,7 +336,8 @@ export async function bulkImportAttendance(records, { overwrite = true, by = "no
     ops.push({
       id, date: rec.date, studentId: rec.studentId,
       stageId: Number(rec.stageId), classNo: Number(rec.classNo),
-      mode: "absence", status: "absent", excused: !!rec.excused || autoExcused, autoExcused,
+      mode: "absence", status: "absent", excused: conversion || !!rec.excused || autoExcused, autoExcused,
+      convertedExcused: conversion,
       updatedAt: now, createdAt: existing?.createdAt || now, by, demo: false
     });
   }
@@ -344,6 +347,31 @@ export async function bulkImportAttendance(records, { overwrite = true, by = "no
     broadcast("changed", { store: "attendance", mode: "absence" });
   }
   return { imported: ops.length, skipped, total: records.length };
+}
+
+export async function setAbsenceConversion(enabled) {
+  const on = !!enabled;
+  await saveSettings({ convertAbsenceToExcused: on });
+  const rows = await getRangeRecords("2000-01-01", "2100-12-31", { mode: "absence", status: "absent" });
+  const now = Date.now();
+  const ops = [];
+  if (on) {
+    for (const r of rows) {
+      if (r.excused) continue;
+      ops.push({ ...r, excused: true, convertedExcused: true, updatedAt: now });
+    }
+  } else {
+    for (const r of rows) {
+      if (!r.convertedExcused) continue;
+      ops.push({ ...r, excused: false, convertedExcused: false, updatedAt: now });
+    }
+  }
+  if (ops.length) {
+    await bulkPut("attendance", ops);
+    await markPending(ops.length);
+    broadcast("changed", { store: "attendance", mode: "absence" });
+  }
+  return { enabled: on, changed: ops.length };
 }
 
 function lateStamp() {
@@ -365,16 +393,18 @@ export async function setStatus({ date, studentId, stageId, classNo, mode, statu
   const existing = await get("attendance", id);
   const late = mode === "late" && status === "late" ? lateStamp() : null;
   const autoExcused = status === "absent" ? (await excusedSetForDate(date)).has(studentId) : false;
+  const conversion = status === "absent" ? (await getSettings()).convertAbsenceToExcused === true : false;
   if (status === "present") {
     if (existing) {
-      await put("attendance", { ...existing, status: "present", excused: false, autoExcused: false, lateAt: null, lateTime: "", updatedAt: Date.now(), by, demo: false });
+      await put("attendance", { ...existing, status: "present", excused: false, autoExcused: false, convertedExcused: false, lateAt: null, lateTime: "", updatedAt: Date.now(), by, demo: false });
     }
     // لا ننشئ سجلات للحاضرين افتراضياً (لتقليل حجم البيانات)
   } else {
     await put("attendance", {
       id, date, studentId, stageId: Number(stageId), classNo: Number(classNo), mode,
-      status, excused: status === "absent" ? (!!excused || autoExcused) : false,
+      status, excused: status === "absent" ? (conversion || !!excused || autoExcused) : false,
       autoExcused,
+      convertedExcused: conversion,
       lateAt: late?.at || null, lateTime: late?.time || "",
       updatedAt: Date.now(), createdAt: existing?.createdAt || Date.now(), by, demo
     });
@@ -389,7 +419,9 @@ export async function setExcused({ date, studentId, excused }) {
   const id = attendanceId(date, studentId, "absence");
   const rec = await get("attendance", id);
   if (!rec || rec.deleted) return false;
-  await put("attendance", { ...rec, excused: !!excused, autoExcused: false, updatedAt: Date.now(), demo: false });
+  const conversion = (await getSettings()).convertAbsenceToExcused === true;
+  const value = conversion ? true : !!excused;
+  await put("attendance", { ...rec, excused: value, autoExcused: false, convertedExcused: conversion ? true : false, updatedAt: Date.now(), demo: false });
   await markPending(1);
   broadcast("changed", { store: "attendance", date, mode: "absence" });
   return true;
@@ -400,20 +432,21 @@ export async function bulkSetStatus({ date, stageId, classNo, mode, status, by =
   const now = Date.now();
   const late = mode === "late" && status === "late" ? lateStamp() : null;
   const roster = status === "absent" ? await excusedSetForDate(date) : new Set();
+  const conversion = status === "absent" && (await getSettings()).convertAbsenceToExcused === true;
   const ops = [];
   if (status === "present") {
     for (const [sid, rec] of existing) {
       const s = students.find(x => x.id === sid);
       if (!s) continue;
-      if (rec.status !== "present") ops.push({ ...rec, status: "present", excused: false, autoExcused: false, lateAt: null, lateTime: "", updatedAt: now, by, demo: false });
+      if (rec.status !== "present") ops.push({ ...rec, status: "present", excused: false, autoExcused: false, convertedExcused: false, lateAt: null, lateTime: "", updatedAt: now, by, demo: false });
     }
   } else {
     for (const s of students) {
       const rec = existing.get(s.id);
-      const isExcused = status === "absent" && roster.has(s.id);
+      const isExcused = status === "absent" && (roster.has(s.id) || conversion);
       ops.push({
         id: attendanceId(date, s.id, mode), date, studentId: s.id, stageId: Number(s.stageId), classNo: Number(s.classNo),
-        mode, status, excused: isExcused, autoExcused: isExcused,
+        mode, status, excused: isExcused, autoExcused: roster.has(s.id), convertedExcused: conversion,
         lateAt: late?.at || null, lateTime: late?.time || "",
         updatedAt: now, createdAt: rec?.createdAt || now, by, demo: false
       });
@@ -426,7 +459,7 @@ export async function bulkSetStatus({ date, stageId, classNo, mode, status, by =
   for (const s of students) {
     const rec = otherMap.get(s.id);
     if (!rec || rec.status === "present") continue;
-    otherOps.push({ ...rec, status: "present", excused: false, autoExcused: false, lateAt: null, lateTime: "", updatedAt: now, by, demo: false });
+    otherOps.push({ ...rec, status: "present", excused: false, autoExcused: false, convertedExcused: false, lateAt: null, lateTime: "", updatedAt: now, by, demo: false });
   }
   if (otherOps.length) {
     await bulkPut("attendance", otherOps);
