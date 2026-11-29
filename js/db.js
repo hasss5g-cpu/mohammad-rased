@@ -378,7 +378,11 @@ export async function setAbsenceConversion(enabled) {
   await saveSettings({ convertAbsenceToExcused: on, convertFutureAbsences: false });
   return applyAbsenceConversion(on);
 }
-export async function setFutureAbsenceConversion() {
+export async function setFutureAbsenceConversion(enabled = true) {
+  if (!enabled) {
+    await saveSettings({ convertAbsenceToExcused: false, convertFutureAbsences: false });
+    return applyAbsenceConversion(false);
+  }
   await saveSettings({ convertAbsenceToExcused: false, convertFutureAbsences: true });
   return { enabled: true, changed: 0 };
 }
