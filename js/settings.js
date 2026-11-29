@@ -8,7 +8,7 @@ import {
 import {
   getSettings, saveSettings, listHolidays, addHolidayRange, removeHoliday, exportAll, importAll,
   clearDemoData, resetAttendance, hasDemoData, listStudents, getResolvedCases, restoreCase, caseResolutionKey,
-  getAutoBackups, saveAutoBackup, getAutoBackup, deleteAutoBackup, listExcusedRoster
+  getAutoBackups, saveAutoBackup, getAutoBackup, deleteAutoBackup, listExcusedRoster, setAbsenceConversion
 } from "./db.js";
 import { createCloud, connectCloud, disconnectCloud, copyCode, syncNow, getState } from "./sync.js";
 import { SHARED_SYNC_CODE } from "./shared-cloud.js";
@@ -50,6 +50,17 @@ export async function renderSettings(root) {
             <div class="txt"><b>أزرار دائرية للطلاب</b><span>أسماء الطلاب وبياناتهم داخل دوائر، ويظهر طالبان متجاوران في السطر على الجوال لتوفير المساحة.</span></div>
             <label class="switch"><input type="checkbox" id="roundStudentCards" ${settings.roundStudentCards !== false ? "checked" : ""}><i></i></label>
           </div>
+        </div>
+      </section>
+
+      <section class="section-card span-2">
+        <div class="section-head"><div class="section-title">${icon("file", 24)}<div><h2>تحويل الغياب إلى بعذر</h2><p>تحويل جميع عمليات إدخال الغياب بدون عذر إلى غياب بعذر.</p></div></div></div>
+        <div class="section-body">
+          <div class="switch-row">
+            <div class="txt"><b>تحويل كل الغياب بدون عذر إلى بعذر</b><span>عند التفعيل تُحوَّل السجلات الحالية والجديدة إلى «بعذر». عند الإلغاء تعود السجلات التي حُوّلت إلى حالتها السابقة وفق الإدخال الأصلي.</span></div>
+            <label class="switch"><input type="checkbox" id="convertAbsenceExcused" ${settings.convertAbsenceToExcused ? "checked" : ""}><i></i></label>
+          </div>
+          <div class="callout info" style="margin-top:10px;font-size:.78rem">لا يغيّر هذا الخيار الأعذار المسجلة يدوياً سابقاً، بل يحوّل الغياب بدون عذر فقط، مع إمكانية الرجوع.</div>
         </div>
       </section>
 
@@ -206,7 +217,7 @@ export async function renderSettings(root) {
       <section class="section-card span-2">
         <div class="section-head"><div class="section-title">${icon("info", 24)}<div><h2>عن النظام</h2></div></div></div>
         <div class="section-body">
-          <p class="legal">راصد — نظام رصد الغياب والتأخر اليومي. يعمل دون إنترنت، ويحفظ فوراً في المتصفح. الإصدار 3.21.0 — العام الدراسي ${escapeHtml(settings.academicYear || "1448")}هـ.</p>
+          <p class="legal">راصد — نظام رصد الغياب والتأخر اليومي. يعمل دون إنترنت، ويحفظ فوراً في المتصفح. الإصدار 3.22.0 — العام الدراسي ${escapeHtml(settings.academicYear || "1448")}هـ.</p>
           <p class="legal">مبني وفق إجراءات وزارة التعليم للتعامل مع الطلبة المتغيبين (المادتان 33 و34) ودليل قواعد السلوك والمواظبة.</p>
           <div class="btn-row" style="margin-top:12px"><a class="btn ghost" href="./guide.html" target="_blank" rel="noopener">${icon("book", 20)} دليل الاستخدام الكامل</a><a class="btn ghost" href="./whatsapp-extension.zip" download>${icon("download", 20)} تحميل إضافة واتساب</a></div>
         </div>
@@ -357,6 +368,31 @@ function bindAutoBackups(root) {
 }
 
 function bindDisplay(settings) {
+  $("#convertAbsenceExcused")?.addEventListener("change", async e => {
+    const on = e.target.checked;
+    const ok = await confirmDialog({
+      title: on ? "تحويل الغياب إلى بعذر" : "إرجاع الغياب بدون عذر",
+      message: on
+        ? "سيتم تحويل جميع سجلات الغياب بدون عذر — الحالية والجديدة — إلى غياب بعذر. هل تريد المتابعة؟"
+        : "سيتم إرجاع السجلات التي حُوّلت تلقائياً إلى غياب بدون عذر كما كانت وفق الإدخال الأصلي. هل تريد المتابعة؟",
+      confirmText: on ? "تحويل" : "إرجاع",
+      kind: on ? "warn" : "primary",
+      iconName: "file"
+    });
+    if (!ok) { e.target.checked = !on; return; }
+    e.target.disabled = true;
+    try {
+      const res = await setAbsenceConversion(on);
+      toast(on
+        ? `تم تحويل ${fmt(res.changed)} سجل غياب إلى «بعذر».`
+        : `تم إرجاع ${fmt(res.changed)} سجل إلى «بدون عذر» وفق الإدخال السابق.`, { type: "ok", duration: 5200 });
+    } catch (err) {
+      e.target.checked = !on;
+      toast("تعذر تحديث سجلات الغياب: " + (err.message || err), { type: "error", duration: 6500 });
+    } finally {
+      e.target.disabled = false;
+    }
+  });
   $("#roundStudentCards")?.addEventListener("change", async e => {
     await saveSettings({ roundStudentCards: e.target.checked });
     toast(e.target.checked
