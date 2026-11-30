@@ -54,6 +54,7 @@ export async function renderReports(root) {
         <label class="field"><span class="field-label">نوع التقرير</span>
           <select class="input" id="rType">
             <option value="detailed" ${state.type === "detailed" ? "selected" : ""}>تقرير تفصيلي (سجل الحالات)</option>
+            <option value="lateRecurring" ${state.type === "lateRecurring" ? "selected" : ""}>متكررو التأخر (3 مرات أو أكثر)</option>
             <option value="byStudent" ${state.type === "byStudent" ? "selected" : ""}>إحصائي حسب الطالب</option>
             <option value="byClass" ${state.type === "byClass" ? "selected" : ""}>إحصائي حسب الفصل</option>
           </select>
@@ -197,8 +198,10 @@ async function generate(root, settings, students) {
   if (!f || !t || !f.iso || !t.iso) { toast("أدخل تاريخاً هجرياً صحيحاً بالصيغة 1448/6/5", { type: "error" }); return; }
   if (f.iso > t.iso) { toast("تاريخ البداية يجب أن يسبق تاريخ النهاية.", { type: "error" }); return; }
   state.from = f.iso; state.to = t.iso;
+  if (state.type === "lateRecurring") state.mode = "late";
   const opts = {
-    mode: state.mode, excused: state.excused === "all" ? "" : state.excused,
+    mode: state.type === "lateRecurring" ? "late" : state.mode,
+    excused: state.type === "lateRecurring" ? "" : (state.excused === "all" ? "" : state.excused),
     stageId: state.stage || null, classNo: state.classNo || null, studentId: state.studentId || null
   };
   const records = await getRangeRecords(state.from, state.to, opts);
@@ -223,6 +226,22 @@ function summarize(records) {
   return { total: records.length, affected: affected.size, absentStudents: absent.size, lateStudents: late.size, excused, unexcused };
 }
 
+function recurringLateList(records, students, min = 3) {
+  const smap = new Map(students.map(s => [s.id, s]));
+  const map = new Map();
+  for (const r of records) {
+    if (r.mode !== "late" || r.status !== "late") continue;
+    const cur = map.get(r.studentId) || { id: r.studentId, late: 0, last: "" };
+    cur.late++;
+    if (!cur.last || r.date > cur.last) cur.last = r.date;
+    map.set(r.studentId, cur);
+  }
+  return Array.from(map.values())
+    .map(x => ({ ...x, student: smap.get(x.id) }))
+    .filter(x => x.student && x.late >= min)
+    .sort((a, b) => b.late - a.late || a.student.name.localeCompare(b.student.name, "ar"));
+}
+
 function renderResult(root, settings, students) {
   const box = $("#reportResult");
   if (!box) return;
@@ -240,7 +259,26 @@ function renderResult(root, settings, students) {
     <div class="cell"><b>${fmt(sm.affected)}</b><span>طلاب متأثرون</span></div>
   </div>`;
   let table = "";
-  if (state.type === "detailed") {
+  let resultLabel = "";
+  let resultCount = `${fmt(rows.length)} سجل`;
+  if (state.type === "lateRecurring") {
+    const list = recurringLateList(rows, students, 3);
+    if (!list.length) {
+      box.innerHTML = `${summaryHTML}<div class="table-wrap">${emptyState({ iconName: "clock", title: "لا يوجد متكررو تأخر", text: "لا يوجد طالب تأخر 3 مرات أو أكثر خلال الفترة المحددة." })}</div>`;
+      return;
+    }
+    resultCount = `${fmt(list.length)} طالب`;
+    table = `<div class="table-wrap"><table class="data-table"><thead><tr>
+      <th>م</th><th>الطالب</th><th>المرحلة</th><th>الفصل</th><th>عدد مرات التأخر</th><th>آخر تأخر</th>
+    </tr></thead><tbody>${list.map((r, i) => `<tr>
+      <td class="num">${i + 1}</td>
+      <td><div class="name-cell"><span class="nm">${escapeHtml(r.student.name)}</span><span class="sub">${escapeHtml(r.student.studentId || "")}</span></div></td>
+      <td>${escapeHtml(stageName(r.student.stageId))}</td>
+      <td>${escapeHtml(classLabel(r.student.classNo, r.student.stageId))}</td>
+      <td class="num"><span class="badge amber">${fmt(r.late)}</span></td>
+      <td class="num">${r.last ? `${formatHijri(r.last)}هـ` : "—"}</td>
+    </tr>`).join("")}</tbody></table></div>`;
+  } else if (state.type === "detailed") {
     table = `<div class="table-wrap"><table class="data-table"><thead><tr>
       <th>م</th><th>التاريخ</th><th>اليوم</th><th>الطالب</th><th>المرحلة</th><th>الفصل</th><th>النوع</th><th>العذر</th><th>المصدر</th>
     </tr></thead><tbody>${rows.slice().sort((a, b) => b.date.localeCompare(a.date)).map((r, i) => {
@@ -294,17 +332,35 @@ function renderResult(root, settings, students) {
       return `<tr><td class="num">${i + 1}</td><td>${escapeHtml(stageName(r.stageId))}</td><td>${escapeHtml(classLabel(r.classNo, r.stageId))}</td><td class="num">${fmt(count)}</td><td class="num">${fmt(r.absent)}</td><td class="num">${fmt(r.excused)}</td><td class="num">${fmt(r.unexcused)}</td><td class="num">${fmt(r.late)}</td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
-  const label = state.type === "detailed" ? "تقرير تفصيلي" : state.type === "byStudent" ? "تقرير إحصائي حسب الطالب" : "تقرير إحصائي حسب الفصل";
+  const label = state.type === "lateRecurring" ? "الطلاب متكررو التأخر" : state.type === "detailed" ? "تقرير تفصيلي" : state.type === "byStudent" ? "تقرير إحصائي حسب الطالب" : "تقرير إحصائي حسب الفصل";
   box.innerHTML = `${summaryHTML}
     <div class="section-card">
       <div class="section-head"><div class="section-title">${icon("file", 22)}<div><h2>${label}</h2><p>${formatHijriLong(state.from)} — ${formatHijriLong(state.to)}</p></div></div>
-      <div class="section-action"><span class="badge gray">${fmt(rows.length)} سجل</span></div></div>
+      <div class="section-action"><span class="badge gray">${resultCount}</span></div></div>
       <div class="section-body flush">${table}</div>
     </div>`;
 }
 
 async function doPrint(settings, students) {
   if (!state.rows.length) { toast("اعرض التقرير أولاً.", { type: "warn" }); return; }
+  if (state.type === "lateRecurring") {
+    const list = recurringLateList(state.rows, students, 3);
+    if (!list.length) { toast("لا يوجد طلاب تأخروا 3 مرات أو أكثر في الفترة المحددة.", { type: "warn" }); return; }
+    printRangeReport({
+      title: "الطلاب متكررو التأخر", from: state.from, to: state.to, settings,
+      rows: list,
+      columns: [
+        { key: "i", label: "م", render: (r, i) => String(i + 1) },
+        { key: "name", label: "الطالب", render: r => r.student.name },
+        { key: "stage", label: "المرحلة", render: r => stageName(r.student.stageId) },
+        { key: "class", label: "الفصل", render: r => classLabel(r.student.classNo, r.student.stageId) },
+        { key: "late", label: "مرات التأخر", render: r => fmt(r.late) },
+        { key: "last", label: "آخر تأخر", render: r => r.last ? `${formatHijri(r.last)}هـ` : "—" }
+      ],
+      summary: `<b>متكررو التأخر:</b> ${fmt(list.length)} طالباً — 3 مرات أو أكثر خلال الفترة.`
+    });
+    return;
+  }
   if (state.type === "detailed" && state.from === state.to && state.mode === "absence" && !state.stage && !state.classNo) {
     const totals = await totalsByStudent(activeTermRange(settings).from, state.from);
     printAbsenceByStage({ date: state.from, records: state.rows, students, settings, totals });
@@ -378,6 +434,16 @@ async function doPrint(settings, students) {
 
 function doExport() {
   if (!state.rows.length) { toast("اعرض التقرير أولاً.", { type: "warn" }); return; }
+  if (state.type === "lateRecurring") {
+    listStudents().then(list => {
+      const rows = recurringLateList(state.rows, list, 3);
+      if (!rows.length) { toast("لا يوجد طلاب تأخروا 3 مرات أو أكثر.", { type: "warn" }); return; }
+      const out = rows.map((r, i) => [String(i + 1), r.student.name, r.student.studentId || "", stageName(r.student.stageId), classLabel(r.student.classNo, r.student.stageId), r.late, r.last ? formatHijri(r.last) : ""]);
+      download(`rased-late-recurring-${state.from}-${state.to}.csv`, toCSV(["م", "الطالب", "رقم الطالب", "المرحلة", "الفصل", "مرات التأخر", "آخر تأخر"], out), "text/csv;charset=utf-8");
+      toast("تم تصدير متكرري التأخر بصيغة CSV.");
+    });
+    return;
+  }
   let headers, rows;
   if (state.type === "detailed") {
     headers = ["التاريخ الهجري", "التاريخ الميلادي", "اليوم", "اسم الطالب", "رقم الطالب", "المرحلة", "الفصل", "النوع", "العذر"];
