@@ -31,6 +31,7 @@ export async function renderReports(root) {
         <button class="btn ghost" id="quickDaily">${icon("calendar", 20)} تقرير اليوم</button>
         <button class="btn ghost" id="quickMonth">${icon("calendar", 20)} تقرير الشهر</button>
         <button class="btn ghost" id="quickYear">${icon("file", 20)} تقرير العام</button>
+        <button class="btn soft" id="quickLateRecurring">${icon("clock", 20)} متكررو التأخر</button>
       </div>
     </div>
     ${term.from > todayISO() ? `<div class="callout warn" style="margin-bottom:14px">لم تبدأ <b>${term.label}</b> بعد (تبدأ ${formatHijri(term.from)}هـ). يمكنك اختيار فترة مخصصة من الفترة الأولى، أو تعديل تواريخ الفترة من الإعدادات.</div>` : ""}
@@ -142,6 +143,18 @@ export async function renderReports(root) {
   $("#quickDaily").addEventListener("click", () => { state.period = "today"; $("#rPeriod").value = "today"; const r = resolvePeriod("today", settings); state.from = r.from; state.to = r.to; $("#rFrom").value = formatHijri(r.from); $("#rTo").value = formatHijri(r.to); generate(root, settings, students); });
   $("#quickMonth").addEventListener("click", () => { state.period = "month"; $("#rPeriod").value = "month"; const r = resolvePeriod("month", settings); state.from = r.from; state.to = r.to; $("#rFrom").value = formatHijri(r.from); $("#rTo").value = formatHijri(r.to); generate(root, settings, students); });
   $("#quickYear").addEventListener("click", () => { state.period = "year"; $("#rPeriod").value = "year"; const r = resolvePeriod("year", settings); state.from = r.from; state.to = r.to; $("#rFrom").value = formatHijri(r.from); $("#rTo").value = formatHijri(r.to); generate(root, settings, students); });
+  $("#quickLateRecurring").addEventListener("click", () => {
+    state.type = "lateRecurring"; state.mode = "late";
+    $("#rType").value = "lateRecurring"; $("#rMode").value = "late";
+    generate(root, settings, students);
+  });
+  $("#rType").addEventListener("change", e => {
+    if (e.target.value === "lateRecurring") {
+      state.type = "lateRecurring"; state.mode = "late";
+      $("#rMode").value = "late";
+      generate(root, settings, students);
+    }
+  });
 
   async function shareLink(kind) {
     const date = $("#shareDate").value || todayISO();
