@@ -9,8 +9,9 @@ import {
   getSettings, saveSettings, listHolidays, addHolidayRange, removeHoliday, exportAll, importAll,
   clearDemoData, resetAttendance, hasDemoData, listStudents, getResolvedCases, restoreCase, caseResolutionKey,
   getAutoBackups, saveAutoBackup, getAutoBackup, deleteAutoBackup, listExcusedRoster, setAbsenceConversion,
-  setFutureAbsenceConversion
+  setFutureAbsenceConversion, syncStudentRoster
 } from "./db.js";
+import { loadXLSX, parseStudentGuidance, compareRoster } from "./roster-import.js";
 import { createCloud, connectCloud, disconnectCloud, copyCode, syncNow, getState } from "./sync.js";
 import { SHARED_SYNC_CODE } from "./shared-cloud.js";
 import { sectionCard, field, toast, confirmDialog, modal, copyText } from "./ui.js";
@@ -35,6 +36,21 @@ export async function renderSettings(root) {
       <div class="admin-head-actions"><a class="btn ghost" href="#/admin">${icon("back", 20)} لوحة الإدارة</a></div></div>
 
     <div class="settings-grid">
+      <section class="section-card span-2">
+        <div class="section-head"><div class="section-title">${icon("upload", 24)}<div><h2>سحب قاعدة الطلاب</h2><p>تحديث الأسماء والأرقام والفصول من ملف StudentGuidance.</p></div></div></div>
+        <div class="section-body">
+          <div class="callout info" style="margin:0">
+            ارفع ملف قاعدة الطلاب <b>StudentGuidance.xls</b> أو <b>.xlsx</b> الصادر من نور. سيقوم راصد بتحديث أسماء الطلاب وأرقامهم والفصول والمراحل، وإضافة الطلاب الجدد، وتعطيل من لم يعد موجوداً في الملف.
+          </div>
+          <div class="btn-row" style="margin-top:12px">
+            <label class="btn primary" style="cursor:pointer">${icon("upload", 20)} اختيار ملف القاعدة
+              <input type="file" id="rosterFile" accept=".xls,.xlsx" style="display:none">
+            </label>
+          </div>
+          <div id="rosterStatus" style="margin-top:10px"></div>
+        </div>
+      </section>
+
       <section class="section-card span-2">
         <div class="section-head"><div class="section-title">${icon("users", 24)}<div><h2>قاعدة الطلاب</h2><p>إدارة أسماء الطلاب وأرقام الجوال والصفوف والفصول.</p></div></div></div>
         <div class="section-body">
@@ -241,7 +257,7 @@ export async function renderSettings(root) {
       <section class="section-card span-2">
         <div class="section-head"><div class="section-title">${icon("info", 24)}<div><h2>عن النظام</h2></div></div></div>
         <div class="section-body">
-          <p class="legal">راصد — نظام رصد الغياب والتأخر اليومي. يعمل دون إنترنت، ويحفظ فوراً في المتصفح. الإصدار 3.26.0 — العام الدراسي ${escapeHtml(settings.academicYear || "1448")}هـ.</p>
+          <p class="legal">راصد — نظام رصد الغياب والتأخر اليومي. يعمل دون إنترنت، ويحفظ فوراً في المتصفح. الإصدار 3.29.0 — العام الدراسي ${escapeHtml(settings.academicYear || "1448")}هـ.</p>
           <p class="legal">مبني وفق إجراءات وزارة التعليم للتعامل مع الطلبة المتغيبين (المادتان 33 و34) ودليل قواعد السلوك والمواظبة.</p>
           <div class="btn-row" style="margin-top:12px"><a class="btn ghost" href="./guide.html" target="_blank" rel="noopener">${icon("book", 20)} دليل الاستخدام الكامل</a><a class="btn ghost" href="./whatsapp-extension.zip" download>${icon("download", 20)} تحميل إضافة واتساب</a></div>
         </div>
@@ -258,6 +274,63 @@ export async function renderSettings(root) {
   bindCloud(settings, st);
   bindData(settings);
   bindAutoBackups(root);
+  bindRoster(root);
+}
+
+async function bindRoster(root) {
+  const input = $("#rosterFile");
+  const status = $("#rosterStatus");
+  if (!input || !status) return;
+  let pending = null;
+  input.addEventListener("change", async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    status.innerHTML = `<div class="import-progress"><span class="spinner"></span> جارٍ قراءة ملف القاعدة…</div>`;
+    try {
+      const XLSX = await loadXLSX();
+      const buffer = await file.arrayBuffer();
+      const parsed = parseStudentGuidance(XLSX, buffer);
+      const students = await listStudents({ includeInactive: true });
+      const diff = compareRoster(parsed.rows, students);
+      pending = parsed;
+      status.innerHTML = `
+        <div class="import-summary">
+          <div><b>${fmt(parsed.rows.length)}</b><span>طالباً في الملف</span></div>
+          <div><b>${fmt(diff.added)}</b><span>طالب جديد</span></div>
+          <div><b>${fmt(diff.updated)}</b><span>سيتم تحديثه</span></div>
+          <div><b>${fmt(diff.unchanged)}</b><span>دون تغيير</span></div>
+          <div class="${diff.deactivated ? "warn" : ""}"><b>${fmt(diff.deactivated)}</b><span>غير موجود — سيُعطَّل</span></div>
+        </div>
+        <div class="callout info" style="margin-top:10px">ورقة: ${escapeHtml(parsed.sheetName)} — سيتم تحديث الأسماء والأرقام والفصول والمراحل.</div>
+        ${parsed.issues.length ? `<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:800">ملاحظات الملف (${fmt(parsed.issues.length)})</summary><ul class="list" style="margin-top:6px">${parsed.issues.slice(0, 8).map(x => `<li>صف ${x.row}${x.name ? ` — ${escapeHtml(x.name)}` : ""}: ${escapeHtml(x.reason)}</li>`).join("")}</ul></details>` : ""}
+        <div class="btn-row" style="margin-top:12px"><button class="btn primary" id="rosterApply">${icon("check", 18)} تحديث القاعدة الآن</button></div>`;
+      $("#rosterApply")?.addEventListener("click", async () => {
+        if (!pending) return;
+        const ok = await confirmDialog({
+          title: "تحديث قاعدة الطلاب",
+          message: `سيتم تحديث ${fmt(diff.updated)} طالباً وإضافة ${fmt(diff.added)} طالباً${diff.deactivated ? ` وتعطيل ${fmt(diff.deactivated)} طالباً غير موجود في الملف` : ""}. لن تُحذف سجلات الغياب السابقة. هل تريد المتابعة؟`,
+          confirmText: "تحديث القاعدة", kind: "warn", iconName: "upload"
+        });
+        if (!ok) return;
+        const btn = $("#rosterApply");
+        if (btn) { btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> جارٍ التحديث…`; }
+        try {
+          const res = await syncStudentRoster(pending.rows);
+          toast(`تم تحديث القاعدة: ${fmt(res.added)} جديد، ${fmt(res.updated)} محدَّث، ${fmt(res.deactivated)} معطَّل.`, { type: "ok", duration: 6000 });
+          pending = null;
+          await renderSettings(root);
+        } catch (err) {
+          toast("تعذر تحديث القاعدة: " + (err.message || err), { type: "error", duration: 7000 });
+          if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", 18)} تحديث القاعدة الآن`; }
+        }
+      });
+    } catch (err) {
+      pending = null;
+      status.innerHTML = `<div class="callout warn">${escapeHtml(err.message || String(err))}</div>`;
+    } finally {
+      input.value = "";
+    }
+  });
 }
 
 function linkRow(label, url, key) {
