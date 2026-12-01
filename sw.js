@@ -1,5 +1,5 @@
 /* راصد — Service Worker (عمل كامل دون إنترنت) */
-const VERSION = "rased-v3.28.0";
+const VERSION = "rased-v3.29.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -22,6 +22,7 @@ const ASSETS = [
   "./js/public-reports.js",
   "./js/public-cases.js",
   "./js/settings.js",
+  "./js/roster-import.js",
   "./js/whatsapp.js",
   "./js/excuse.js",
   "./js/print.js",
