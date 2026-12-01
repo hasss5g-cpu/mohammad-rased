@@ -294,6 +294,67 @@ export async function bulkPutStudents(rows) {
   cache.students = null;
   broadcast("changed", { store: "students" });
 }
+export async function syncStudentRoster(incoming) {
+  const normId = v => String(v ?? "").replace(/\D/g, "").replace(/^0+/, "");
+  const current = await listStudents({ includeInactive: true });
+  const byId = new Map();
+  for (const s of current) {
+    const key = normId(s.studentId);
+    if (key && !byId.has(key)) byId.set(key, s);
+  }
+  const now = Date.now();
+  const seen = new Set();
+  const ops = [];
+  let added = 0, updated = 0, unchanged = 0;
+  for (const r of incoming) {
+    const key = normId(r.studentId);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const old = byId.get(key);
+    if (old) {
+      const next = {
+        ...old,
+        name: r.name || old.name,
+        studentId: r.studentId || old.studentId,
+        phone: r.phone || old.phone || "",
+        stageId: Number(r.stageId) || old.stageId,
+        classNo: Number(r.classNo) || old.classNo,
+        active: true,
+        deleted: false,
+        updatedAt: now
+      };
+      const changed = ["name", "studentId", "phone", "stageId", "classNo", "active", "deleted"].some(k => String(next[k] ?? "") !== String(old[k] ?? ""));
+      if (changed) { ops.push(next); updated++; } else unchanged++;
+    } else {
+      ops.push({
+        id: uid("st"),
+        studentId: r.studentId,
+        name: r.name,
+        phone: r.phone || "",
+        stageId: Number(r.stageId),
+        classNo: Number(r.classNo),
+        active: true,
+        createdAt: now,
+        updatedAt: now,
+        demo: false
+      });
+      added++;
+    }
+  }
+  let deactivated = 0;
+  for (const s of current) {
+    if (s.active === false) continue;
+    if (seen.has(normId(s.studentId))) continue;
+    ops.push({ ...s, active: false, updatedAt: now });
+    deactivated++;
+  }
+  if (ops.length) {
+    await bulkPut("students", ops);
+    cache.students = null;
+    broadcast("changed", { store: "students" });
+  }
+  return { added, updated, unchanged, deactivated, total: incoming.length };
+}
 export async function classCounts() {
   const students = await listStudents();
   const map = new Map();
