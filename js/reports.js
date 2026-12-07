@@ -4,7 +4,7 @@
 import {
   $, $$, icon, fmt, pct, escapeHtml, todayISO, addDays, formatHijri, formatHijriLong, formatGregorianLong,
   weekdayName, schoolWeek, startOfMonth, endOfMonth, parseHijriText, stageName, classLabel, STAGES, toCSV, download,
-  hijriMonthRange, activeTermRange, fullYearRange
+  hijriMonthRange, activeTermRange, fullYearRange, displayPhone
 } from "./core.js";
 import { getSettings, listStudents, getRangeRecords, totalsByStudent, studentStats, getStudent } from "./db.js";
 import { sectionCard, emptyState, toast, field, chips, modal, copyText } from "./ui.js";
@@ -282,10 +282,11 @@ function renderResult(root, settings, students) {
     }
     resultCount = `${fmt(list.length)} طالب`;
     table = `<div class="table-wrap"><table class="data-table"><thead><tr>
-      <th>م</th><th>الطالب</th><th>المرحلة</th><th>الفصل</th><th>عدد مرات التأخر</th><th>آخر تأخر</th>
+      <th>م</th><th>الطالب</th><th>جوال ولي الأمر</th><th>المرحلة</th><th>الفصل</th><th>عدد مرات التأخر</th><th>آخر تأخر</th>
     </tr></thead><tbody>${list.map((r, i) => `<tr>
       <td class="num">${i + 1}</td>
       <td><div class="name-cell"><span class="nm">${escapeHtml(r.student.name)}</span><span class="sub">${escapeHtml(r.student.studentId || "")}</span></div></td>
+      <td dir="ltr">${escapeHtml(displayPhone(r.student.phone))}</td>
       <td>${escapeHtml(stageName(r.student.stageId))}</td>
       <td>${escapeHtml(classLabel(r.student.classNo, r.student.stageId))}</td>
       <td class="num"><span class="badge amber">${fmt(r.late)}</span></td>
@@ -293,7 +294,7 @@ function renderResult(root, settings, students) {
     </tr>`).join("")}</tbody></table></div>`;
   } else if (state.type === "detailed") {
     table = `<div class="table-wrap"><table class="data-table"><thead><tr>
-      <th>م</th><th>التاريخ</th><th>اليوم</th><th>الطالب</th><th>المرحلة</th><th>الفصل</th><th>النوع</th><th>العذر</th><th>المصدر</th>
+      <th>م</th><th>التاريخ</th><th>اليوم</th><th>الطالب</th><th>جوال ولي الأمر</th><th>المرحلة</th><th>الفصل</th><th>النوع</th><th>العذر</th><th>المصدر</th>
     </tr></thead><tbody>${rows.slice().sort((a, b) => b.date.localeCompare(a.date)).map((r, i) => {
       const s = students.find(x => x.id === r.studentId);
       return `<tr>
@@ -301,6 +302,7 @@ function renderResult(root, settings, students) {
         <td class="num">${formatHijri(r.date)}هـ</td>
         <td>${weekdayName(r.date)}</td>
         <td><div class="name-cell"><span class="nm">${escapeHtml(s?.name || "—")}</span></div></td>
+        <td dir="ltr">${escapeHtml(displayPhone(s?.phone))}</td>
         <td>${escapeHtml(stageName(r.stageId))}</td>
         <td>${escapeHtml(classLabel(r.classNo, r.stageId))}</td>
         <td>${r.mode === "late" ? `<span class="badge amber">تأخر</span>` : `<span class="badge red">غياب</span>`}</td>
@@ -319,11 +321,12 @@ function renderResult(root, settings, students) {
     }
     const list = Array.from(map.values()).sort((a, b) => b.absent - a.absent || b.late - a.late);
     table = `<div class="table-wrap"><table class="data-table"><thead><tr>
-      <th>م</th><th>الطالب</th><th>المرحلة</th><th>الفصل</th><th>الغياب</th><th>بعذر</th><th>بدون عذر</th><th>التأخر</th><th>آخر حالة</th>
+      <th>م</th><th>الطالب</th><th>جوال ولي الأمر</th><th>المرحلة</th><th>الفصل</th><th>الغياب</th><th>بعذر</th><th>بدون عذر</th><th>التأخر</th><th>آخر حالة</th>
     </tr></thead><tbody>${list.map((r, i) => {
       const s = students.find(x => x.id === r.id);
       return `<tr><td class="num">${i + 1}</td>
         <td><div class="name-cell"><span class="nm">${escapeHtml(s?.name || "—")}</span><span class="sub">${escapeHtml(s?.studentId || "")}</span></div></td>
+        <td dir="ltr">${escapeHtml(displayPhone(s?.phone))}</td>
         <td>${escapeHtml(stageName(s?.stageId))}</td><td>${escapeHtml(classLabel(s?.classNo, s?.stageId))}</td>
         <td class="num">${fmt(r.absent)}</td><td class="num">${fmt(r.excused)}</td><td class="num">${fmt(r.unexcused)}</td><td class="num">${fmt(r.late)}</td>
         <td class="num">${r.last ? formatHijri(r.last) + "هـ" : "—"}</td></tr>`;
@@ -365,6 +368,7 @@ async function doPrint(settings, students) {
       columns: [
         { key: "i", label: "م", render: (r, i) => String(i + 1) },
         { key: "name", label: "الطالب", render: r => r.student.name },
+        { key: "phone", label: "جوال ولي الأمر", render: r => displayPhone(r.student.phone) },
         { key: "stage", label: "المرحلة", render: r => stageName(r.student.stageId) },
         { key: "class", label: "الفصل", render: r => classLabel(r.student.classNo, r.student.stageId) },
         { key: "late", label: "مرات التأخر", render: r => fmt(r.late) },
@@ -388,6 +392,7 @@ async function doPrint(settings, students) {
       { key: "date", label: "التاريخ", render: r => formatHijri(r.date) + "هـ" },
       { key: "day", label: "اليوم", render: r => weekdayName(r.date) },
       { key: "name", label: "الطالب", render: r => r.__name },
+      { key: "phone", label: "جوال ولي الأمر", render: r => displayPhone(students.find(s => s.id === r.studentId)?.phone) },
       { key: "stage", label: "المرحلة", render: r => stageName(r.stageId) },
       { key: "class", label: "الفصل", render: r => classLabel(r.classNo, r.stageId) },
       { key: "type", label: "النوع", render: r => r.mode === "late" ? "تأخر" : "غياب" },
@@ -408,12 +413,13 @@ async function doPrint(settings, students) {
     }
     rows = Array.from(map.values()).sort((a, b) => b.absent - a.absent).map(r => {
       const s = students.find(x => x.id === r.id);
-      return { ...r, __name: s?.name || "", __sid: s?.studentId || "", __stage: stageName(s?.stageId), __class: classLabel(s?.classNo, s?.stageId) };
+      return { ...r, __name: s?.name || "", __sid: s?.studentId || "", __phone: displayPhone(s?.phone), __stage: stageName(s?.stageId), __class: classLabel(s?.classNo, s?.stageId) };
     });
     columns = [
       { key: "i", label: "م", render: (r, i) => String(i + 1) },
       { key: "name", label: "الطالب", render: r => r.__name },
       { key: "sid", label: "رقم الطالب", render: r => r.__sid },
+      { key: "phone", label: "جوال ولي الأمر", render: r => r.__phone },
       { key: "stage", label: "المرحلة", render: r => r.__stage },
       { key: "class", label: "الفصل", render: r => r.__class },
       { key: "absent", label: "الغياب", render: r => fmt(r.absent) },
@@ -451,15 +457,15 @@ function doExport() {
     listStudents().then(list => {
       const rows = recurringLateList(state.rows, list, 3);
       if (!rows.length) { toast("لا يوجد طلاب تأخروا 3 مرات أو أكثر.", { type: "warn" }); return; }
-      const out = rows.map((r, i) => [String(i + 1), r.student.name, r.student.studentId || "", stageName(r.student.stageId), classLabel(r.student.classNo, r.student.stageId), r.late, r.last ? formatHijri(r.last) : ""]);
-      download(`rased-late-recurring-${state.from}-${state.to}.csv`, toCSV(["م", "الطالب", "رقم الطالب", "المرحلة", "الفصل", "مرات التأخر", "آخر تأخر"], out), "text/csv;charset=utf-8");
+      const out = rows.map((r, i) => [String(i + 1), r.student.name, r.student.studentId || "", displayPhone(r.student.phone), stageName(r.student.stageId), classLabel(r.student.classNo, r.student.stageId), r.late, r.last ? formatHijri(r.last) : ""]);
+      download(`rased-late-recurring-${state.from}-${state.to}.csv`, toCSV(["م", "الطالب", "رقم الطالب", "جوال ولي الأمر", "المرحلة", "الفصل", "مرات التأخر", "آخر تأخر"], out), "text/csv;charset=utf-8");
       toast("تم تصدير متكرري التأخر بصيغة CSV.");
     });
     return;
   }
   let headers, rows;
   if (state.type === "detailed") {
-    headers = ["التاريخ الهجري", "التاريخ الميلادي", "اليوم", "اسم الطالب", "رقم الطالب", "المرحلة", "الفصل", "النوع", "العذر"];
+    headers = ["التاريخ الهجري", "التاريخ الميلادي", "اليوم", "اسم الطالب", "رقم الطالب", "جوال ولي الأمر", "المرحلة", "الفصل", "النوع", "العذر"];
     rows = state.rows.map(r => {
       const s = state.rows.find(x => x.studentId === r.studentId);
       return [formatHijri(r.date), r.date, weekdayName(r.date), "", "", stageName(r.stageId), classLabel(r.classNo, r.stageId), r.mode === "late" ? "تأخر" : "غياب", r.excused ? "بعذر" : "بدون عذر"];
@@ -474,7 +480,7 @@ function doExport() {
       const map = new Map(students.map(s => [s.id, s]));
       const out = state.rows.map(r => {
         const s = map.get(r.studentId);
-        return [formatHijri(r.date), r.date, weekdayName(r.date), s?.name || "", s?.studentId || "", stageName(r.stageId), classLabel(r.classNo, r.stageId), r.mode === "late" ? "تأخر" : "غياب", r.excused ? "بعذر" : "بدون عذر"];
+        return [formatHijri(r.date), r.date, weekdayName(r.date), s?.name || "", s?.studentId || "", displayPhone(s?.phone), stageName(r.stageId), classLabel(r.classNo, r.stageId), r.mode === "late" ? "تأخر" : "غياب", r.excused ? "بعذر" : "بدون عذر"];
       });
       download(`rased-report-${state.from}-${state.to}.csv`, toCSV(headers, out), "text/csv;charset=utf-8");
       toast("تم تصدير التقرير بصيغة CSV.");
@@ -497,7 +503,7 @@ async function doPrintExportSummary(headers) {
     }
     rows = Array.from(map.entries()).map(([id, t]) => {
       const s = students.find(x => x.id === id);
-      return [s?.name || "", stageName(s?.stageId), classLabel(s?.classNo, s?.stageId), t.absent, t.excused, t.unexcused, t.late];
+      return [s?.name || "", displayPhone(s?.phone), stageName(s?.stageId), classLabel(s?.classNo, s?.stageId), t.absent, t.excused, t.unexcused, t.late];
     });
   } else {
     const map = new Map();
@@ -513,7 +519,10 @@ async function doPrintExportSummary(headers) {
       return [stageName(st), classLabel(c, st), t.absent, t.excused, t.unexcused, t.late];
     });
   }
-  download(`rased-summary-${state.from}-${state.to}.csv`, toCSV(["الطالب/المرحلة", "المرحلة", "الفصل", "الغياب", "بعذر", "بدون عذر", "التأخر"], rows), "text/csv;charset=utf-8");
+  const exportHeaders = state.type === "byStudent"
+    ? ["الطالب/المرحلة", "جوال ولي الأمر", "المرحلة", "الفصل", "الغياب", "بعذر", "بدون عذر", "التأخر"]
+    : ["المرحلة", "الفصل", "الغياب", "بعذر", "بدون عذر", "التأخر"];
+  download(`rased-summary-${state.from}-${state.to}.csv`, toCSV(exportHeaders, rows), "text/csv;charset=utf-8");
   toast("تم تصدير التقرير بصيغة CSV.");
 }
 
