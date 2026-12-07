@@ -310,20 +310,34 @@ export function printGuardianNotice({ student, stats, settings, level = 3, mode 
   return printDocument({ title: "إشعار ولي الأمر", body, settings });
 }
 
-export function printReferral({ student, stats, settings, level = 3 }) {
+export function absenceDaysTable(records = []) {
+  const rows = (records || [])
+    .filter(r => r && (r.status === "absent" || r.status === "late"))
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const body = rows.length
+    ? rows.map((r, i) => `<tr><td class="num">${i + 1}</td><td>${escapeHtml(weekdayName(r.date))}</td><td class="num">${formatHijri(r.date)}هـ</td><td class="num">${escapeHtml(formatGregorianLong(r.date))}</td><td>${r.mode === "late" ? "تأخر" : (r.excused ? "غياب بعذر" : "غياب بدون عذر")}</td></tr>`).join("")
+    : `<tr><td colspan="5" style="text-align:center">لا توجد أيام مسجلة</td></tr>`;
+  return `<table class="referral-days"><thead><tr><th style="width:8%">م</th><th style="width:18%">اليوم</th><th style="width:24%">التاريخ الهجري</th><th style="width:30%">التاريخ الميلادي</th><th>الحالة</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+
+export function printReferral({ student, stats, settings, level = 3, records = [] }) {
   const body = `
     <div class="notice-title">إحالة إلى الموجه الطلابي</div>
     <p class="lead">إلى: الموجه الطلابي بمدرسة ${escapeHtml(settings?.school?.name || "")}</p>
     <p class="lead">السلام عليكم ورحمة الله وبركاته،</p>
     <p class="lead">نحيل إليكم الطالب: <b>${escapeHtml(student.name)}</b> — ${escapeHtml(stageName(student.stageId))} / ${escapeHtml(classLabel(student.classNo, student.stageId))} — رقم الطالب: ${escapeHtml(student.studentId)}، وذلك لتكرار غيابه <span class="red">${fmt(stats.absent || stats.late || 0)}</span> ${stats.late ? "مرة تأخر" : "يوماً"} خلال العام الدراسي، وتجاوزه حد ${level} أيام.</p>
+    <h3>الإجراءات</h3>
+    ${absenceDaysTable(records)}
     <p class="lead">آملين دراسة الحالة وتقديم الخدمات التربوية المناسبة، وعقد الاجتماع اللازم مع ولي الأمر، وإفادتنا بما يتم من إجراءات.</p>
-    <h3>خاتمة</h3>
     <div class="referral-blank">${'<div class="referral-line"></div>'.repeat(5)}</div>
     <div class="box"><b>المرفقات:</b> كشف الغياب التفصيلي للطالب — ${formatHijri(todayISO())}هـ</div>
     ${signatures(settings, ["وكيل المدرسة", "قائد المدرسة"])}`;
   const extraCSS = `
-    .referral-blank { margin: 4mm 0 3mm; }
+    .referral-blank { margin: 3mm 0 3mm; }
     .referral-line { border-bottom: 1px dotted #666; height: 7mm; }
+    .referral-days { font-size: 8pt; margin: 1mm 0 2mm; }
+    .referral-days th, .referral-days td { padding: 1mm 1.2mm; }
   `;
   return printDocument({ title: "إحالة إلى الموجه الطلابي", body, settings, extraCSS });
 }
@@ -516,9 +530,9 @@ function referralBody(c, reference) {
     <p class="lead">السلام عليكم ورحمة الله وبركاته،</p>
     <p>نحيل إليكم الطالب الموضح أعلاه؛ نظراً لتكرار ${escapeHtml(reference)}، حيث بلغ مجموع أيام الغياب <b>${fmt(c.count)}</b> يوماً، وقد بلغ مستوى الإجراء <b>${fmt(c.level)}</b> أيام.</p>
     <h3>بيانات الحالة</h3>${caseStatsTable(c)}
-    <h3>الإجراءات المطلوبة</h3>
+    <h3>الإجراءات</h3>
     <ol class="list"><li>دراسة الحالة والاجتماع بولي الأمر.</li><li>إعداد خطة تربوية علاجية ومتابعة تنفيذها.</li><li>توثيق الإجراءات في ملف الحالة.</li></ol>
-    <h3>خاتمة</h3>
+    ${absenceDaysTable(c.records || [])}
     <div class="referral-blank">${'<div class="referral-line"></div>'.repeat(5)}</div>
     <p>وتفضلوا بقبول فائق الاحترام والتقدير.</p>`;
 }
@@ -618,6 +632,8 @@ const PACKAGE_CSS = `
   .blank-line { border-bottom: 1px dotted #777; height: 7mm; }
   .referral-blank { margin: 3mm 0 2mm; }
   .referral-line { border-bottom: 1px dotted #777; height: 7mm; }
+  .referral-days { font-size: 8pt; margin: 1mm 0 2mm; }
+  .referral-days th, .referral-days td { padding: 1mm 1.2mm; }
   .blank-inline { display: inline-block; border-bottom: 1px dotted #777; min-width: 60mm; }
 `;
 export function printCaseFile({ caseData, settings, categoryLabel, reference, from, to }) {
