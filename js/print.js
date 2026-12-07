@@ -263,6 +263,96 @@ export function printLateByStage({ date, records = [], students = [], settings =
   return printDocument({ title, body, settings, extraCSS });
 }
 
+export function printWeeklyAbsence({ days = [], records = [], students = [], settings = {}, title = "التقرير الأسبوعي للغياب" } = {}) {
+  const dayList = days.slice(0, 5);
+  const smap = new Map(students.map(s => [s.id, s]));
+  const daySet = new Set(dayList);
+  const byStage = { 1: new Map(), 2: new Map(), 3: new Map() };
+  for (const r of records) {
+    if (r.status !== "absent" || !daySet.has(r.date)) continue;
+    const s = smap.get(r.studentId);
+    if (!s || !byStage[s.stageId]) continue;
+    const key = s.id;
+    if (!byStage[s.stageId].has(key)) byStage[s.stageId].set(key, { student: s, days: new Map() });
+    byStage[s.stageId].get(key).days.set(r.date, r);
+  }
+  const shortName = full => {
+    const parts = String(full || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length <= 2) return parts.join(" ");
+    let family = parts[parts.length - 1];
+    if (["عبد", "حسب", "أبو", "ابو"].includes(parts[parts.length - 2])) family = `${parts[parts.length - 2]} ${family}`;
+    return [parts[0], parts[1], family].filter(Boolean).join(" ");
+  };
+  const dayLabel = date => {
+    const full = weekdayName(date);
+    const map = { "الأحد": "الأحد", "الاثنين": "الاثنين", "الثلاثاء": "الثلاثاء", "الأربعاء": "الأربعاء", "الخميس": "الخميس" };
+    return map[full] || full;
+  };
+  const maxRows = Math.max(...[1, 2, 3].map(st => byStage[st].size));
+  const col = st => {
+    const list = Array.from(byStage[st].values())
+      .sort((a, b) => a.student.classNo - b.student.classNo || a.student.name.localeCompare(b.student.name, "ar"));
+    const head = `<div class="wk-head"><span class="wk-name">الطالب / الفصل</span>${dayList.map(d => `<span class="wk-day">${escapeHtml(dayLabel(d))}<small>${escapeHtml(formatHijri(d).slice(5))}</small></span>`).join("")}<span class="wk-total">المجموع</span></div>`;
+    const body = list.length ? list.map((x, i) => {
+      const cells = dayList.map(d => {
+        const r = x.days.get(d);
+        if (!r) return `<span class="wk-mark empty"></span>`;
+        return `<span class="wk-mark ${r.excused ? "excused" : "absent"}" title="${r.excused ? "غياب بعذر" : "غياب بدون عذر"}">${r.excused ? "ب" : "غ"}</span>`;
+      }).join("");
+      return `<div class="wk-row"><span class="wk-n"><b>${escapeHtml(shortName(x.student.name))}</b><small>${escapeHtml(classLabel(x.student.classNo, x.student.stageId))}</small></span>${cells}<span class="wk-count">${fmt(x.days.size)}</span></div>`;
+    }).join("") : `<div class="wk-empty">لا يوجد غياب</div>`;
+    return `<section class="wk-stage"><h3><span>${escapeHtml(stageName(st))}</span><b>${fmt(list.length)}</b></h3>${head}${body}</section>`;
+  };
+  const body = `
+    <div class="notice-title">${escapeHtml(title)}</div>
+    <div class="meta-line"><span>${escapeHtml(dayLabel(dayList[0] || ""))} ${formatHijri(dayList[0] || todayISO())}هـ</span><span>إلى ${escapeHtml(dayLabel(dayList[dayList.length - 1] || ""))} ${formatHijri(dayList[dayList.length - 1] || todayISO())}هـ</span><span>عدد الأيام: ${fmt(dayList.length)}</span></div>
+    <div class="wk-legend"><span><i class="wk-dot red"></i> غ = غياب بدون عذر</span><span><i class="wk-dot gold"></i> ب = غياب بعذر</span><span>الأسبوع من الأحد إلى الخميس</span></div>
+    <div class="wk-report ${maxRows > 38 ? "dense" : ""}">${col(1)}${col(2)}${col(3)}</div>
+    <div class="signatures inline-sigs">
+      <div class="sig"><div><b>وكيل شؤون الطلاب</b> / ${escapeHtml("الحسن بن عمر المعشي")}</div><div class="line"></div></div>
+      <div class="sig"><div><b>قائد المدرسة</b> / ${escapeHtml(settings?.school?.principal || "")}</div><div class="line"></div></div>
+    </div>`;
+  const extraCSS = `
+    @page { margin: 7mm 12mm 7mm 8mm; }
+    .official-head { padding-bottom: 1.5mm; margin-bottom: 2mm; }
+    .notice-title { margin: 1mm 0 2mm; font-size: 15pt; }
+    .meta-line { font-size: 8.5pt; margin: 0 0 2mm; }
+    .wk-legend { display: flex; gap: 5mm; align-items: center; font-size: 7.5pt; color: #40564b; margin-bottom: 2mm; }
+    .wk-dot { display: inline-block; width: 2.5mm; height: 2.5mm; border-radius: 50%; margin-inline-end: 1mm; }
+    .wk-dot.red { background: #d94a3d; } .wk-dot.gold { background: #c9971a; }
+    .wk-report { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2mm; align-items: start; }
+    .wk-stage { border: 1px solid #7d8d84; border-radius: 1.5mm; overflow: hidden; break-inside: avoid; }
+    .wk-stage h3 { margin: 0; padding: 1.1mm 1.5mm; background: #0f6b4f; color: #fff; display: flex; justify-content: space-between; font-size: 8.4pt; }
+    .wk-stage h3 b { background: rgba(255,255,255,.2); border-radius: 99px; padding: 0 1.2mm; font-size: 7.4pt; }
+    .wk-head, .wk-row { display: grid; grid-template-columns: minmax(0,1fr) repeat(5, 5.2mm) 5.5mm; gap: .3mm; align-items: center; }
+    .wk-head { background: #eef4ef; color: #40564b; font-size: 4.9pt; font-weight: 800; text-align: center; padding: .7mm .8mm; border-bottom: 1px solid #9eb0a6; }
+    .wk-head .wk-name { text-align: right; font-size: 5.5pt; }
+    .wk-head .wk-day { display: flex; flex-direction: column; line-height: 1.1; }
+    .wk-head .wk-day small { font-size: 4.2pt; font-weight: 500; color: #64786d; }
+    .wk-row { padding: .55mm .8mm; border-bottom: 1px dotted #d3ddd6; font-size: 6.5pt; }
+    .wk-row:last-child { border-bottom: 0; }
+    .wk-n { min-width: 0; display: flex; align-items: center; gap: .6mm; }
+    .wk-n b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 6.8pt; color: #111; }
+    .wk-n small { flex: none; font-size: 5pt; color: #5d6c64; }
+    .wk-mark { display: grid; place-items: center; font-size: 6.2pt; font-weight: 900; width: 4mm; height: 4mm; margin: auto; border-radius: 50%; }
+    .wk-mark.absent { color: #fff; background: #d94a3d; }
+    .wk-mark.excused { color: #5b4300; background: #f0d48a; }
+    .wk-mark.empty { background: transparent; }
+    .wk-count { text-align: center; font-size: 6.8pt; font-weight: 800; color: #0b513d; }
+    .wk-empty { padding: 3mm 1mm; text-align: center; color: #7a8a81; font-size: 7pt; }
+    .wk-report.dense { gap: 1.5mm; }
+    .wk-report.dense .wk-row { padding: .3mm .6mm; }
+    .wk-report.dense .wk-n b { font-size: 6pt; }
+    .wk-report.dense .wk-mark { width: 3.4mm; height: 3.4mm; font-size: 5.4pt; }
+    .inline-sigs { margin-top: 3mm; font-size: 8.5pt; gap: 4mm; }
+    .inline-sigs .sig { width: 46%; }
+    .inline-sigs .line { margin-top: 6mm; }
+    .footer { margin-top: 2mm; }
+    @media print { .wk-report { break-inside: avoid; } }
+  `;
+  return printDocument({ title, body, settings, extraCSS });
+}
+
 export function printDailyReport({ date, records, students, settings, totals = new Map(), mode = "absence" }) {
   if (mode === "absence") return printAbsenceByStage({ date, records, students, settings, totals });
   const rows = records.map((r, i) => {
