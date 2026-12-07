@@ -243,7 +243,7 @@ export async function renderRecurring(root, settings) {
   $$("[data-case-referral]").forEach(b => b.addEventListener("click", async () => {
     const c = cases.find(x => x.student.id === b.dataset.caseReferral); if (!c) return;
     await addAction({ studentId: c.student.id, type: "referral", note: `إحالة آلية عند بلوغ ${c.count} ${caseState.category === "late" ? "مرة تأخر" : "أيام غياب"}` });
-    printReferral({ student: c.student, stats: { absent: c.count, late: caseState.category === "late" ? c.count : c.totals.late }, settings, level: c.level });
+    printReferral({ student: c.student, stats: { absent: c.count, late: caseState.category === "late" ? c.count : c.totals.late }, settings, level: c.level, records: c.records });
     toast("تم تسجيل الإحالة وفتح نموذج الطباعة.");
   }));
   $$("[data-case-notice]").forEach(b => b.addEventListener("click", async () => {
@@ -317,7 +317,7 @@ async function openCaseModal(studentId, cases, settings, root) {
     ]
   });
   $("#caseNoticeBtn")?.addEventListener("click", () => printGuardianNotice({ student: c.student, stats: { absent: c.count, excused: c.totals.excused, unexcused: c.totals.unexcused, late: c.totals.late }, settings, level: c.level, mode: caseState.category === "late" ? "late" : "absence" }));
-  $("#caseReferralBtn")?.addEventListener("click", () => printReferral({ student: c.student, stats: { absent: c.count, late: c.totals.late }, settings, level: c.level }));
+  $("#caseReferralBtn")?.addEventListener("click", () => printReferral({ student: c.student, stats: { absent: c.count, late: c.totals.late }, settings, level: c.level, records: c.records }));
   $("#casePledgeBtn")?.addEventListener("click", () => printPledge({ student: c.student, stats: c.totals, settings }));
 }
 
