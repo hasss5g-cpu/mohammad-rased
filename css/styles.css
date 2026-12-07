@@ -1539,3 +1539,18 @@ select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csv
   .nav-arrow svg { width: 24px; height: 24px; }
   .nav-stage { min-width: 108px; }
 }
+
+/* ---------------- أربعة أزرار دائرية في الرئيسية ---------------- */
+.home-actions-circle { gap: clamp(6px, 2vw, 16px); }
+.home-circle { width: clamp(76px, 20.5vw, 98px); }
+.hc-icon { width: clamp(54px, 15.5vw, 72px); }
+.hc-icon.purple { background: linear-gradient(145deg, #7c5ab5, #4e337e); }
+.hc-label { font-size: .72rem; }
+@media (max-width: 600px) {
+  .home-actions-circle { gap: 6px; }
+  .home-circle { width: min(22vw, 90px); }
+  .hc-icon { width: min(16.5vw, 68px); }
+  .hc-label { font-size: .66rem; }
+}
+
+/* ---------------- التقرير الأسبوعي ---------------- */
