@@ -615,11 +615,14 @@ function docSection(c, settings, title, body, roles = ["الموجه الطلا�
     ${signatures(settings, roles)}
   </section>`;
 }
+function caseStatsLine(c) {
+  return `<p class="case-line"><b>بيانات الحالة:</b> إجمالي الغياب <b>${fmt(c.count)}</b> — بعذر <b>${fmt(c.totals?.excused || 0)}</b> — بدون عذر <b>${fmt(c.totals?.unexcused || 0)}</b> — التأخر <b>${fmt(c.totals?.late || 0)}</b> — مستوى الإجراء <b>${fmt(c.level)}</b> أيام.</p>`;
+}
 function referralBody(c, reference) {
   return `<p class="lead">إلى: الموجه الطلابي بالمدرسة</p>
     <p class="lead">السلام عليكم ورحمة الله وبركاته،</p>
     <p>نحيل إليكم الطالب الموضح أعلاه؛ نظراً لتكرار ${escapeHtml(reference)}، حيث بلغ مجموع أيام الغياب <b>${fmt(c.count)}</b> يوماً، وقد بلغ مستوى الإجراء <b>${fmt(c.level)}</b> أيام.</p>
-    <h3>بيانات الحالة</h3>${caseStatsTable(c)}
+    ${caseStatsLine(c)}
     <ol class="list"><li>دراسة الحالة والاجتماع بولي الأمر.</li><li>إعداد خطة تربوية علاجية ومتابعة تنفيذها.</li><li>توثيق الإجراءات في ملف الحالة.</li></ol>
     ${absenceDaysTable(c.records || [])}
     <h3>الإجراءات</h3>
@@ -718,6 +721,7 @@ const PACKAGE_CSS = `
   .doc-table th[colspan], .doc-table td[colspan] { text-align: center; }
   .case-doc h3 { margin: 3mm 0 1.5mm; font-size: 10.5pt; color: #0b513d; }
   .case-doc .lead { font-size: 10.5pt; }
+  .case-line { font-size: 8.4pt; line-height: 1.5; margin: 1.5mm 0 2mm; padding: 1.2mm 2mm; background: #f4f8f4; border: 1px solid #d5e2d9; border-radius: 1.5mm; }
   .blank-box { border: 1px dashed #999; border-radius: 2mm; padding: 2mm; min-height: 18mm; }
   .blank-line { border-bottom: 1px dotted #777; height: 7mm; }
   .referral-blank { margin: 3mm 0 2mm; }
