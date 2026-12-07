@@ -4,13 +4,13 @@
 import {
   $, $$, icon, fmt, escapeHtml, todayISO, formatHijri, formatHijriLong, formatGregorianLong,
   weekdayName, STAGES, classLabel, stageName, modeLabel, modeNoun,
-  studentCount, debounce, normalizeArabic, nowClock, activeTermRange, waLink, pct
+  studentCount, debounce, normalizeArabic, nowClock, activeTermRange, waLink, pct, schoolWeek
 } from "./core.js";
 import {
   listStudents, getSettings, getDayMap, getSessions, setStatus, bulkSetStatus,
   hasDemoData, clearDemoData, totalsByStudent, saveSettings, holidayInfo, getDayStats, applyExcusedRoster, listExcusedRoster, getDayRecords
 } from "./db.js";
-import { printAbsenceByStage, printLateByStage } from "./print.js";
+import { printAbsenceByStage, printLateByStage, printWeeklyAbsence } from "./print.js";
 import { headerHTML, statCard, emptyState, applySyncChip, toast, confirmDialog, modal, copyText } from "./ui.js";
 
 function navigate(hash) { location.hash = hash; }
@@ -101,6 +101,10 @@ export async function renderHome(root) {
             <span class="hc-icon blue">${icon("print", 32)}</span>
             <span class="hc-label">طباعة التأخر</span>
           </button>
+          <button type="button" class="home-circle" id="printWeekAbsence">
+            <span class="hc-icon purple">${icon("calendar", 32)}</span>
+            <span class="hc-label">طباعة الغياب الأسبوعي</span>
+          </button>
         </div>
         <span class="legal">ملخص اليوم بالتاريخ وعدد الغائبين ونسبة الغياب لكل مرحلة.</span>
       </div>
@@ -182,6 +186,13 @@ export async function renderHome(root) {
   $("#printTodayLate")?.addEventListener("click", async () => {
     const records = await getDayRecords(today, "late");
     printLateByStage({ date: today, records, students, settings, totals, title: "تقرير تأخر اليوم" });
+  });
+
+  $("#printWeekAbsence")?.addEventListener("click", async () => {
+    const week = schoolWeek(today);
+    const days = Array.from({ length: 5 }, (_, i) => addDaysSafe(week.from, i));
+    const groups = await Promise.all(days.map(d => getDayRecords(d, "absence")));
+    printWeeklyAbsence({ days, records: groups.flat(), students, settings, title: "التقرير الأسبوعي للغياب" });
   });
 
   $("#sendPrincipal")?.addEventListener("click", async () => {
