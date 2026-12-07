@@ -254,10 +254,31 @@ export async function renderRecurring(root, settings) {
   }));
   $$("[data-referral-level]").forEach(b => b.addEventListener("click", () => {
     const level = Number(b.dataset.referralLevel);
-    const list = cases.filter(c => c.level === level);
-    if (!list.length) { toast("لا توجد إحالات في هذا المستوى.", { type: "warn" }); return; }
-    printReferralBatch({ cases: list, settings, reference, title: `إحالات ${level} أيام — ${catLabel}` });
-    toast(`تم تجهيز ${fmt(list.length)} إحالة لمستوى ${level} أيام.`);
+    const base = cases.filter(c => c.level === level);
+    if (!base.length) { toast("لا توجد إحالات في هذا المستوى.", { type: "warn" }); return; }
+    const m = modal({
+      title: `إحالات ${level} أيام — اختيار المرحلة`,
+      subtitle: `عدد الإحالات في هذا المستوى: ${fmt(base.length)}`,
+      iconName: "print", size: "sm",
+      body: `<label class="field"><span class="field-label">المرحلة الدراسية</span>
+        <select class="input" id="referralStageSelect">
+          <option value="">كل المراحل</option>
+          ${STAGES.map(s => `<option value="${s.id}">${s.name}</option>`).join("")}
+        </select></label>`,
+      actions: [
+        { label: "طباعة الإحالات", kind: "primary", icon: "print", onClick: () => {
+          const stage = Number($("#referralStageSelect")?.value) || 0;
+          const list = base.filter(c => !stage || Number(c.student.stageId) === stage);
+          if (!list.length) { toast("لا توجد إحالات في المرحلة المحددة.", { type: "warn" }); return false; }
+          const stageLabel = stage ? STAGES.find(s => s.id === stage)?.name : "كل المراحل";
+          printReferralBatch({ cases: list, settings, reference, title: `إحالات ${level} أيام — ${stageLabel}` });
+          toast(`تم تجهيز ${fmt(list.length)} إحالة — ${stageLabel}.`);
+          return true;
+        } },
+        { label: "إلغاء", kind: "ghost" }
+      ]
+    });
+    setTimeout(() => m.dialog.querySelector("#referralStageSelect")?.focus(), 80);
   }));
   $$("[data-case-notice]").forEach(b => b.addEventListener("click", async () => {
     const c = cases.find(x => x.student.id === b.dataset.caseNotice); if (!c) return;
