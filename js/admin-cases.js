@@ -13,7 +13,7 @@ import {
 import {
   sectionCard, emptyState, toast, confirmDialog, modal, avatar, field, chips, statCard, copyText
 } from "./ui.js";
-import { printGuardianNotice, printReferral, printPledge, printCaseFile, printCaseFiles } from "./print.js";
+import { printGuardianNotice, printReferral, printReferralBatch, printPledge, printCaseFile, printCaseFiles } from "./print.js";
 
 /* ---------------- النصوص النظامية ---------------- */
 const PROCEDURES = {
@@ -125,6 +125,12 @@ export async function renderRecurring(root, settings) {
 
     <div class="callout info" style="margin-bottom:16px">
       <b>${reference} — ${catLabel}:</b> تُطبَّق الإجراءات التربوية على الطالب عند بلوغه 3 أيام، ثم 5 أيام، ثم 10 أيام. اختر الفئة والحد لعرض الحالات المستحقة.
+    </div>
+
+    <div class="btn-row no-print" style="margin-bottom:14px">
+      <button type="button" class="btn soft" data-referral-level="3" ${counts[3] ? "" : "disabled"}>${icon("print", 18)} إحالات 3 أيام (${fmt(counts[3])})</button>
+      <button type="button" class="btn soft" data-referral-level="5" ${counts[5] ? "" : "disabled"}>${icon("print", 18)} إحالات 5 أيام (${fmt(counts[5])})</button>
+      <button type="button" class="btn soft" data-referral-level="10" ${counts[10] ? "" : "disabled"}>${icon("print", 18)} إحالات 10 أيام (${fmt(counts[10])})</button>
     </div>
 
     <div class="cases-toolbar">
@@ -245,6 +251,13 @@ export async function renderRecurring(root, settings) {
     await addAction({ studentId: c.student.id, type: "referral", note: `إحالة آلية عند بلوغ ${c.count} ${caseState.category === "late" ? "مرة تأخر" : "أيام غياب"}` });
     printReferral({ student: c.student, stats: { absent: c.count, late: caseState.category === "late" ? c.count : c.totals.late }, settings, level: c.level, records: c.records });
     toast("تم تسجيل الإحالة وفتح نموذج الطباعة.");
+  }));
+  $$("[data-referral-level]").forEach(b => b.addEventListener("click", () => {
+    const level = Number(b.dataset.referralLevel);
+    const list = cases.filter(c => c.level === level);
+    if (!list.length) { toast("لا توجد إحالات في هذا المستوى.", { type: "warn" }); return; }
+    printReferralBatch({ cases: list, settings, reference, title: `إحالات ${level} أيام — ${catLabel}` });
+    toast(`تم تجهيز ${fmt(list.length)} إحالة لمستوى ${level} أيام.`);
   }));
   $$("[data-case-notice]").forEach(b => b.addEventListener("click", async () => {
     const c = cases.find(x => x.student.id === b.dataset.caseNotice); if (!c) return;
