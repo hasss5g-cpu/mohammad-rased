@@ -1,7 +1,7 @@
 /* ============================================================
    راصد — المخرجات الورقية والطباعة
    ============================================================ */
-import { escapeHtml, formatHijri, formatHijriLong, formatGregorianLong, weekdayName, todayISO, fmt, classLabel, stageName, activeTermRange } from "./core.js";
+import { escapeHtml, formatHijri, formatHijriLong, formatGregorianLong, weekdayName, todayISO, fmt, classLabel, stageName, activeTermRange, displayPhone } from "./core.js";
 
 export function schoolHeader(settings, title = "") {
   const s = settings?.school || {};
@@ -18,8 +18,6 @@ export function schoolHeader(settings, title = "") {
     </div>
     <div class="side left">
       <div>${escapeHtml(s.city || "مكة المكرمة")}</div>
-      <div>${escapeHtml(s.phone || "")}</div>
-      <div>${escapeHtml(s.email || "")}</div>
       <div>${escapeHtml(s.principal ? "قائد المدرسة: " + s.principal : "")}</div>
     </div>
   </div>`;
@@ -119,7 +117,7 @@ export function printAbsenceByStage({ date, records = [], students = [], setting
         ${headRow}
         ${list.length ? list.map((s, i) => {
           const t = totals.get(s.id) || {};
-          return `<div class="sr"><span class="sr-i">${i + 1}</span><span class="sr-c">${escapeHtml(classLabel(s.classNo, s.stageId))}</span><span class="sr-n"><span class="nm">${escapeHtml(shortName(s.name))}</span><span class="sr-t" title="إجمالي أيام الغياب">${fmt(Number(t.absent || 0))}</span></span><span class="sr-x" title="غياب بعذر">${fmt(Number(t.excused || 0))}</span><span class="sr-u" title="غياب بدون عذر">${fmt(Number(t.unexcused || 0))}</span><span class="sr-l" title="تأخر">${fmt(Number(t.late || 0))}</span></div>`;
+          return `<div class="sr"><span class="sr-i">${i + 1}</span><span class="sr-c">${escapeHtml(classLabel(s.classNo, s.stageId))}</span><span class="sr-n"><span class="sr-namewrap"><span class="nm">${escapeHtml(shortName(s.name))}</span><small class="sr-phone">${escapeHtml(displayPhone(s.phone))}</small></span><span class="sr-t" title="إجمالي أيام الغياب">${fmt(Number(t.absent || 0))}</span></span><span class="sr-x" title="غياب بعذر">${fmt(Number(t.excused || 0))}</span><span class="sr-u" title="غياب بدون عذر">${fmt(Number(t.unexcused || 0))}</span><span class="sr-l" title="تأخر">${fmt(Number(t.late || 0))}</span></div>`;
         }).join("") : `<div class="stage-empty">لا يوجد غياب</div>`}
       </div>
     </section>`;
@@ -157,7 +155,9 @@ export function printAbsenceByStage({ date, records = [], students = [], setting
     .sr-i { text-align: center; color: #4c5d54; font-weight: 700; }
     .sr-c { font-weight: 700; white-space: nowrap; color: #073b2d; }
     .sr-n { min-width: 0; display: flex; align-items: center; gap: .45mm; }
+    .sr-namewrap { min-width: 0; display: flex; flex-direction: column; line-height: 1.05; }
     .sr-n .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8.2pt; font-weight: 700; color: #111; }
+    .sr-phone { font-size: 5.1pt; font-weight: 500; color: #5d6c64; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: ltr; text-align: right; }
     .sr-t { flex: none; color: #b3261e; font-weight: 800; font-size: 7.2pt; font-variant-numeric: tabular-nums; }
     .sr-x, .sr-u, .sr-l { text-align: center; font-weight: 800; font-size: 7.7pt; font-variant-numeric: tabular-nums; }
     .sr-x { color: #a46a00; }
@@ -210,7 +210,7 @@ export function printLateByStage({ date, records = [], students = [], settings =
       <h3><span>${escapeHtml(stageName(st))}</span><b>${fmt(list.length)}</b></h3>
       <div class="stage-rows">
         ${headRow}
-        ${list.length ? list.map((s, i) => `<div class="sr late-sr"><span class="sr-i">${i + 1}</span><span class="sr-c">${escapeHtml(classLabel(s.classNo, s.stageId))}</span><span class="sr-n"><span class="nm">${escapeHtml(shortName(s.name))}</span></span><span class="sr-t late-count" title="عدد مرات التأخر">${fmt(Number(totals.get(s.id)?.late || 0))}</span></div>`).join("") : `<div class="stage-empty">لا يوجد تأخر</div>`}
+        ${list.length ? list.map((s, i) => `<div class="sr late-sr"><span class="sr-i">${i + 1}</span><span class="sr-c">${escapeHtml(classLabel(s.classNo, s.stageId))}</span><span class="sr-n"><span class="sr-namewrap"><span class="nm">${escapeHtml(shortName(s.name))}</span><small class="sr-phone">${escapeHtml(displayPhone(s.phone))}</small></span></span><span class="sr-t late-count" title="عدد مرات التأخر">${fmt(Number(totals.get(s.id)?.late || 0))}</span></div>`).join("") : `<div class="stage-empty">لا يوجد تأخر</div>`}
       </div>
     </section>`;
   };
@@ -246,7 +246,9 @@ export function printLateByStage({ date, records = [], students = [], settings =
     .sr-i { text-align: center; color: #4c5d54; font-weight: 700; }
     .sr-c { font-weight: 700; white-space: nowrap; color: #073b2d; }
     .sr-n { min-width: 0; display: flex; align-items: center; }
+    .sr-namewrap { min-width: 0; display: flex; flex-direction: column; line-height: 1.05; }
     .sr-n .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8.4pt; font-weight: 700; color: #111; }
+    .sr-phone { font-size: 5.2pt; font-weight: 500; color: #5d6c64; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: ltr; text-align: right; }
     .late-count { text-align: center; font-weight: 800; color: #12618a; font-size: 8.2pt; font-variant-numeric: tabular-nums; }
     .stage-empty { padding: 3mm 1mm; text-align: center; color: #7a8a81; font-size: 7.5pt; }
     .stage-report.dense { gap: 2mm; }
@@ -299,7 +301,7 @@ export function printWeeklyAbsence({ days = [], records = [], students = [], set
         if (!r) return `<span class="wk-mark empty"></span>`;
         return `<span class="wk-mark ${r.excused ? "excused" : "absent"}" title="${r.excused ? "غياب بعذر" : "غياب بدون عذر"}">${r.excused ? "ب" : "غ"}</span>`;
       }).join("");
-      return `<div class="wk-row"><span class="wk-n"><b>${escapeHtml(shortName(x.student.name))}</b><small>${escapeHtml(classLabel(x.student.classNo, x.student.stageId))}</small></span>${cells}<span class="wk-count">${fmt(x.days.size)}</span></div>`;
+      return `<div class="wk-row"><span class="wk-n"><b>${escapeHtml(shortName(x.student.name))}</b><small>${escapeHtml(classLabel(x.student.classNo, x.student.stageId))} · ${escapeHtml(displayPhone(x.student.phone))}</small></span>${cells}<span class="wk-count">${fmt(x.days.size)}</span></div>`;
     }).join("") : `<div class="wk-empty">لا يوجد غياب</div>`;
     return `<section class="wk-stage"><h3><span>${escapeHtml(stageName(st))}</span><b>${fmt(list.length)}</b></h3>${head}${body}</section>`;
   };
@@ -333,7 +335,7 @@ export function printWeeklyAbsence({ days = [], records = [], students = [], set
     .wk-row:last-child { border-bottom: 0; }
     .wk-n { min-width: 0; display: flex; align-items: center; gap: .6mm; }
     .wk-n b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 6.8pt; color: #111; }
-    .wk-n small { flex: none; font-size: 5pt; color: #5d6c64; }
+    .wk-n small { flex: none; font-size: 5pt; color: #5d6c64; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .wk-mark { display: grid; place-items: center; font-size: 6.2pt; font-weight: 900; width: 4mm; height: 4mm; margin: auto; border-radius: 50%; }
     .wk-mark.absent { color: #fff; background: #d94a3d; }
     .wk-mark.excused { color: #5b4300; background: #f0d48a; }
