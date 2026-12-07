@@ -417,9 +417,9 @@ export function printReferral({ student, stats, settings, level = 3, records = [
     <p class="lead">إلى: الموجه الطلابي بمدرسة ${escapeHtml(settings?.school?.name || "")}</p>
     <p class="lead">السلام عليكم ورحمة الله وبركاته،</p>
     <p class="lead">نحيل إليكم الطالب: <b>${escapeHtml(student.name)}</b> — ${escapeHtml(stageName(student.stageId))} / ${escapeHtml(classLabel(student.classNo, student.stageId))} — رقم الطالب: ${escapeHtml(student.studentId)}، وذلك لتكرار غيابه <span class="red">${fmt(stats.absent || stats.late || 0)}</span> ${stats.late ? "مرة تأخر" : "يوماً"} خلال العام الدراسي، وتجاوزه حد ${level} أيام.</p>
-    <h3>الإجراءات</h3>
     ${absenceDaysTable(records)}
     <p class="lead">آملين دراسة الحالة وتقديم الخدمات التربوية المناسبة، وعقد الاجتماع اللازم مع ولي الأمر، وإفادتنا بما يتم من إجراءات.</p>
+    <h3>الإجراءات</h3>
     <div class="referral-blank">${'<div class="referral-line"></div>'.repeat(5)}</div>
     <div class="box"><b>المرفقات:</b> كشف الغياب التفصيلي للطالب — ${formatHijri(todayISO())}هـ</div>
     ${signatures(settings, ["وكيل المدرسة", "قائد المدرسة"])}`;
@@ -620,9 +620,9 @@ function referralBody(c, reference) {
     <p class="lead">السلام عليكم ورحمة الله وبركاته،</p>
     <p>نحيل إليكم الطالب الموضح أعلاه؛ نظراً لتكرار ${escapeHtml(reference)}، حيث بلغ مجموع أيام الغياب <b>${fmt(c.count)}</b> يوماً، وقد بلغ مستوى الإجراء <b>${fmt(c.level)}</b> أيام.</p>
     <h3>بيانات الحالة</h3>${caseStatsTable(c)}
-    <h3>الإجراءات</h3>
     <ol class="list"><li>دراسة الحالة والاجتماع بولي الأمر.</li><li>إعداد خطة تربوية علاجية ومتابعة تنفيذها.</li><li>توثيق الإجراءات في ملف الحالة.</li></ol>
     ${absenceDaysTable(c.records || [])}
+    <h3>الإجراءات</h3>
     <div class="referral-blank">${'<div class="referral-line"></div>'.repeat(5)}</div>
     <p>وتفضلوا بقبول فائق الاحترام والتقدير.</p>`;
 }
@@ -726,6 +726,14 @@ const PACKAGE_CSS = `
   .referral-days th, .referral-days td { padding: 1mm 1.2mm; }
   .blank-inline { display: inline-block; border-bottom: 1px dotted #777; min-width: 60mm; }
 `;
+export function printReferralBatch({ cases = [], settings, reference = "لائحة السلوك والمواظبة", title = "إحالات الطلاب" }) {
+  const body = cases.map(c => docSection(
+    c, settings, "إحالة إلى الموجه الطلابي", referralBody(c, reference),
+    ["وكيل المدرسة", "قائد المدرسة", "ولي الأمر"]
+  )).join("");
+  return printDocument({ title, body, settings, includeHeader: false, extraCSS: PACKAGE_CSS });
+}
+
 export function printCaseFile({ caseData, settings, categoryLabel, reference, from, to }) {
   return printDocument({
     title: "ملف الحالة المتكررة — " + caseData.student.name,
