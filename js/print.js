@@ -313,13 +313,19 @@ export function printGuardianNotice({ student, stats, settings, level = 3, mode 
 export function printReferral({ student, stats, settings, level = 3 }) {
   const body = `
     <div class="notice-title">إحالة إلى الموجه الطلابي</div>
-    <p class="lead">إلى: الموجه الطلابي / لجنة التوجيه الطلابي بمدرسة ${escapeHtml(settings?.school?.name || "")}</p>
+    <p class="lead">إلى: الموجه الطلابي بمدرسة ${escapeHtml(settings?.school?.name || "")}</p>
     <p class="lead">السلام عليكم ورحمة الله وبركاته،</p>
     <p class="lead">نحيل إليكم الطالب: <b>${escapeHtml(student.name)}</b> — ${escapeHtml(stageName(student.stageId))} / ${escapeHtml(classLabel(student.classNo, student.stageId))} — رقم الطالب: ${escapeHtml(student.studentId)}، وذلك لتكرار غيابه <span class="red">${fmt(stats.absent || stats.late || 0)}</span> ${stats.late ? "مرة تأخر" : "يوماً"} خلال العام الدراسي، وتجاوزه حد ${level} أيام.</p>
     <p class="lead">آملين دراسة الحالة وتقديم الخدمات التربوية المناسبة، وعقد الاجتماع اللازم مع ولي الأمر، وإفادتنا بما يتم من إجراءات.</p>
+    <h3>خاتمة</h3>
+    <div class="referral-blank">${'<div class="referral-line"></div>'.repeat(5)}</div>
     <div class="box"><b>المرفقات:</b> كشف الغياب التفصيلي للطالب — ${formatHijri(todayISO())}هـ</div>
-    ${signatures(settings, ["راصد الحضور", "قائد المدرسة"])}`;
-  return printDocument({ title: "إحالة إلى الموجه الطلابي", body, settings });
+    ${signatures(settings, ["وكيل المدرسة", "قائد المدرسة"])}`;
+  const extraCSS = `
+    .referral-blank { margin: 4mm 0 3mm; }
+    .referral-line { border-bottom: 1px dotted #666; height: 7mm; }
+  `;
+  return printDocument({ title: "إحالة إلى الموجه الطلابي", body, settings, extraCSS });
 }
 
 export function printPledge({ student, stats, settings }) {
@@ -506,12 +512,14 @@ function docSection(c, settings, title, body, roles = ["الموجه الطلا�
   </section>`;
 }
 function referralBody(c, reference) {
-  return `<p class="lead">إلى: الموجه الطلابي / لجنة التوجيه الطلابي بالمدرسة</p>
+  return `<p class="lead">إلى: الموجه الطلابي بالمدرسة</p>
     <p class="lead">السلام عليكم ورحمة الله وبركاته،</p>
     <p>نحيل إليكم الطالب الموضح أعلاه؛ نظراً لتكرار ${escapeHtml(reference)}، حيث بلغ مجموع أيام الغياب <b>${fmt(c.count)}</b> يوماً، وقد بلغ مستوى الإجراء <b>${fmt(c.level)}</b> أيام.</p>
     <h3>بيانات الحالة</h3>${caseStatsTable(c)}
     <h3>الإجراءات المطلوبة</h3>
     <ol class="list"><li>دراسة الحالة والاجتماع بولي الأمر.</li><li>إعداد خطة تربوية علاجية ومتابعة تنفيذها.</li><li>توثيق الإجراءات في ملف الحالة.</li></ol>
+    <h3>خاتمة</h3>
+    <div class="referral-blank">${'<div class="referral-line"></div>'.repeat(5)}</div>
     <p>وتفضلوا بقبول فائق الاحترام والتقدير.</p>`;
 }
 function noticeBody(c) {
@@ -590,7 +598,8 @@ function packageHTML(c, settings, categoryLabel, reference, from, to) {
     else if (d.key === "followup") inner = followupBody(c);
     else if (d.key === "protection") inner = protectionBody(c);
     else if (d.key === "education") inner = educationBody(c);
-    return docSection(c, settings, d.title, inner);
+    const roles = d.key === "referral" ? ["وكيل المدرسة", "قائد المدرسة", "ولي الأمر"] : undefined;
+    return docSection(c, settings, d.title, inner, roles);
   }).join("");
   return coverHTML(c, settings, categoryLabel, reference, from, to) + body;
 }
@@ -607,6 +616,8 @@ const PACKAGE_CSS = `
   .case-doc .lead { font-size: 10.5pt; }
   .blank-box { border: 1px dashed #999; border-radius: 2mm; padding: 2mm; min-height: 18mm; }
   .blank-line { border-bottom: 1px dotted #777; height: 7mm; }
+  .referral-blank { margin: 3mm 0 2mm; }
+  .referral-line { border-bottom: 1px dotted #777; height: 7mm; }
   .blank-inline { display: inline-block; border-bottom: 1px dotted #777; min-width: 60mm; }
 `;
 export function printCaseFile({ caseData, settings, categoryLabel, reference, from, to }) {
