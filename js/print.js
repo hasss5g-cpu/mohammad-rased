@@ -414,22 +414,23 @@ export function absenceDaysTable(records = []) {
 }
 
 export function printReferral({ student, stats, settings, level = 3, records = [] }) {
+  const total = Number(stats.absent || stats.late || 0);
+  const excused = Number(stats.excused || 0);
+  const unexcused = Number(stats.unexcused || 0);
   const body = `
     <div class="notice-title">إحالة إلى الموجه الطلابي</div>
     <p class="lead">إلى: الموجه الطلابي بمدرسة ${escapeHtml(settings?.school?.name || "")}</p>
     <p class="lead">السلام عليكم ورحمة الله وبركاته،</p>
-    <p class="lead">نحيل إليكم الطالب: <b>${escapeHtml(student.name)}</b> — ${escapeHtml(stageName(student.stageId))} / ${escapeHtml(classLabel(student.classNo, student.stageId))} — رقم الطالب: ${escapeHtml(student.studentId)}، وذلك لتكرار غيابه <span class="red">${fmt(stats.absent || stats.late || 0)}</span> ${stats.late ? "مرة تأخر" : "يوماً"} خلال العام الدراسي، وتجاوزه حد ${level} أيام.</p>
-    ${absenceDaysTable(records)}
+    <p class="lead">نحيل إليكم الطالب: <b>${escapeHtml(student.name)}</b> — ${escapeHtml(stageName(student.stageId))} / ${escapeHtml(classLabel(student.classNo, student.stageId))} — رقم الطالب: ${escapeHtml(student.studentId)}، وذلك لتكرار غيابه <span class="red">${fmt(total)}</span> ${stats.late ? "مرة تأخر" : "يوماً"} خلال العام الدراسي، وتجاوزه حد ${level} أيام.</p>
+    <div class="box"><b>إحصائية الغياب:</b> بعذر <b>${fmt(excused)}</b> — بدون عذر <b>${fmt(unexcused)}</b> — الإجمالي <b>${fmt(total)}</b>.</div>
+    <h3>إجراءات الموجه الطلابي</h3>
     <p class="lead">آملين دراسة الحالة وتقديم الخدمات التربوية المناسبة، وعقد الاجتماع اللازم مع ولي الأمر، وإفادتنا بما يتم من إجراءات.</p>
-    <h3>الإجراءات</h3>
     <div class="referral-blank">${'<div class="referral-line"></div>'.repeat(5)}</div>
     <div class="box"><b>المرفقات:</b> كشف الغياب التفصيلي للطالب — ${formatHijri(todayISO())}هـ</div>
     ${signatures(settings, ["وكيل المدرسة", "قائد المدرسة"])}`;
   const extraCSS = `
     .referral-blank { margin: 3mm 0 3mm; }
     .referral-line { border-bottom: 1px dotted #666; height: 7mm; }
-    .referral-days { font-size: 8pt; margin: 1mm 0 2mm; }
-    .referral-days th, .referral-days td { padding: 1mm 1.2mm; }
   `;
   return printDocument({ title: "إحالة إلى الموجه الطلابي", body, settings, extraCSS });
 }
@@ -618,16 +619,15 @@ function docSection(c, settings, title, body, roles = ["الموجه الطلا�
   </section>`;
 }
 function caseStatsLine(c) {
-  return `<p class="case-line"><b>بيانات الحالة:</b> إجمالي الغياب <b>${fmt(c.count)}</b> — بعذر <b>${fmt(c.totals?.excused || 0)}</b> — بدون عذر <b>${fmt(c.totals?.unexcused || 0)}</b> — التأخر <b>${fmt(c.totals?.late || 0)}</b> — مستوى الإجراء <b>${fmt(c.level)}</b> أيام.</p>`;
+  return `<p class="case-line"><b>إحصائية الغياب:</b> بعذر <b>${fmt(c.totals?.excused || 0)}</b> — بدون عذر <b>${fmt(c.totals?.unexcused || 0)}</b> — الإجمالي <b>${fmt(c.totals?.absent ?? c.count)}</b>.</p>`;
 }
 function referralBody(c, reference) {
   return `<p class="lead">إلى: الموجه الطلابي بالمدرسة</p>
     <p class="lead">السلام عليكم ورحمة الله وبركاته،</p>
     <p>نحيل إليكم الطالب الموضح أعلاه؛ نظراً لتكرار ${escapeHtml(reference)}، حيث بلغ مجموع أيام الغياب <b>${fmt(c.count)}</b> يوماً، وقد بلغ مستوى الإجراء <b>${fmt(c.level)}</b> أيام.</p>
     ${caseStatsLine(c)}
+    <h3>إجراءات الموجه الطلابي</h3>
     <ol class="list"><li>دراسة الحالة والاجتماع بولي الأمر.</li><li>إعداد خطة تربوية علاجية ومتابعة تنفيذها.</li><li>توثيق الإجراءات في ملف الحالة.</li></ol>
-    ${absenceDaysTable(c.records || [])}
-    <h3>الإجراءات</h3>
     <div class="referral-blank">${'<div class="referral-line"></div>'.repeat(5)}</div>
     <p>وتفضلوا بقبول فائق الاحترام والتقدير.</p>`;
 }
