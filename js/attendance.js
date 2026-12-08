@@ -10,7 +10,7 @@ import {
   listStudents, getSettings, getDayMap, getSessions, setStatus, bulkSetStatus,
   hasDemoData, clearDemoData, totalsByStudent, saveSettings, holidayInfo, getDayStats, applyExcusedRoster, listExcusedRoster, getDayRecords
 } from "./db.js";
-import { printAbsenceByStage, printLateByStage, printWeeklyAbsence } from "./print.js";
+import { printAbsenceByStage, printLateByStage, printWeeklyAbsenceByDay } from "./print.js";
 import { headerHTML, statCard, emptyState, applySyncChip, toast, confirmDialog, modal, copyText } from "./ui.js";
 
 function navigate(hash) { location.hash = hash; }
@@ -192,7 +192,7 @@ export async function renderHome(root) {
     const week = schoolWeek(today);
     const days = Array.from({ length: 5 }, (_, i) => addDaysSafe(week.from, i));
     const groups = await Promise.all(days.map(d => getDayRecords(d, "absence")));
-    printWeeklyAbsence({ days, records: groups.flat(), students, settings, title: "التقرير الأسبوعي للغياب" });
+    printWeeklyAbsenceByDay({ days, records: groups.flat(), students, settings, title: "التقرير الأسبوعي للغياب" });
   });
 
   $("#sendPrincipal")?.addEventListener("click", async () => {
