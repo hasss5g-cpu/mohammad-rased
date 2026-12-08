@@ -355,6 +355,83 @@ export function printWeeklyAbsence({ days = [], records = [], students = [], set
   return printDocument({ title, body, settings, extraCSS });
 }
 
+export function printWeeklyAbsenceByDay({ days = [], records = [], students = [], settings = {}, title = "تقرير الغياب الأسبوعي" } = {}) {
+  const dayList = days.slice(0, 5);
+  const smap = new Map(students.map(s => [s.id, s]));
+  const shortName = full => {
+    const parts = String(full || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length <= 2) return parts.join(" ");
+    let family = parts[parts.length - 1];
+    if (["عبد", "حسب", "أبو", "ابو"].includes(parts[parts.length - 2])) family = `${parts[parts.length - 2]} ${family}`;
+    return [parts[0], parts[1], family].filter(Boolean).join(" ");
+  };
+  const dayPages = dayList.map((date, di) => {
+    const byStage = { 1: new Map(), 2: new Map(), 3: new Map() };
+    for (const r of records) {
+      if (r.status !== "absent" || r.date !== date) continue;
+      const s = smap.get(r.studentId);
+      if (!s || !byStage[s.stageId]) continue;
+      byStage[s.stageId].set(s.id, { student: s, record: r });
+    }
+    const total = Object.values(byStage).reduce((n, m) => n + m.size, 0);
+    const stageCol = st => {
+      const list = Array.from(byStage[st].values()).sort((a, b) => a.student.classNo - b.student.classNo || a.student.name.localeCompare(b.student.name, "ar"));
+      return `<section class="wkd-stage">
+        <h3><span>${escapeHtml(stageName(st))}</span><b>${fmt(list.length)}</b></h3>
+        <div class="wkd-head"><span>م</span><span>الفصل</span><span>اسم الطالب</span><span>الحالة</span></div>
+        <div class="wkd-rows">
+          ${list.length ? list.map((x, i) => `<div class="wkd-row"><span class="wkd-i">${i + 1}</span><span class="wkd-c">${escapeHtml(classLabel(x.student.classNo, x.student.stageId))}</span><span class="wkd-n">${escapeHtml(shortName(x.student.name))}</span><span class="wkd-s ${x.record.excused ? "excused" : "absent"}">${x.record.excused ? "بعذر" : "بدون عذر"}</span></div>`).join("") : `<div class="wkd-empty">لا يوجد غياب</div>`}
+        </div>
+      </section>`;
+    };
+    return `<section class="wkd-page">
+      <div class="wkd-title">تقرير الغياب اليومي</div>
+      <div class="wkd-meta">
+        <span><b>اليوم:</b> ${escapeHtml(weekdayName(date))}</span>
+        <span><b>التاريخ:</b> ${formatHijri(date)}هـ — ${escapeHtml(formatGregorianLong(date))}</span>
+        <span class="wkd-total"><b>عدد الغياب:</b> ${fmt(total)}</span>
+      </div>
+      <div class="wkd-report">${stageCol(1)}${stageCol(2)}${stageCol(3)}</div>
+      <div class="signatures inline-sigs">
+        <div class="sig"><div><b>وكيل شؤون الطلاب</b> / ${escapeHtml("الحسن بن عمر المعشي")}</div><div class="line"></div></div>
+        <div class="sig"><div><b>قائد المدرسة</b> / ${escapeHtml(settings?.school?.principal || "")}</div><div class="line"></div></div>
+      </div>
+      ${di < dayList.length - 1 ? "" : ""}
+    </section>`;
+  }).join("");
+  const extraCSS = `
+    @page { margin: 7mm 10mm 7mm 8mm; }
+    .official-head { padding-bottom: 1.5mm; margin-bottom: 2mm; }
+    .wkd-page { page-break-after: always; break-after: page; }
+    .wkd-page:last-of-type { page-break-after: auto; break-after: auto; }
+    .wkd-title { text-align: center; font-size: 15pt; font-weight: 800; color: #0b3d2e; margin: 1mm 0 2mm; }
+    .wkd-meta { display: flex; justify-content: space-between; align-items: center; gap: 3mm; font-size: 8.6pt; color: #333; margin-bottom: 2.5mm; border-bottom: 1px solid #9eb0a6; padding-bottom: 1.5mm; }
+    .wkd-total { color: #b3261e; font-weight: 800; }
+    .wkd-report { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5mm; align-items: start; }
+    .wkd-stage { border: 1px solid #7d8d84; border-radius: 1.5mm; overflow: hidden; break-inside: avoid; }
+    .wkd-stage h3 { margin: 0; padding: 1.2mm 1.6mm; background: #0f6b4f; color: #fff; display: flex; justify-content: space-between; align-items: center; font-size: 8.8pt; }
+    .wkd-stage h3 b { background: rgba(255,255,255,.2); border-radius: 99px; padding: 0 1.2mm; font-size: 7.8pt; }
+    .wkd-head, .wkd-row { display: grid; grid-template-columns: 4.5mm 9mm minmax(0,1fr) 11mm; gap: .5mm; align-items: center; }
+    .wkd-head { background: #eef4ef; color: #40564b; font-size: 5.5pt; font-weight: 800; text-align: center; padding: .7mm .8mm; border-bottom: 1px solid #9eb0a6; }
+    .wkd-head span:nth-child(3) { text-align: right; }
+    .wkd-rows { padding: .5mm .8mm; }
+    .wkd-row { padding: .75mm 0; border-bottom: 1px dotted #d3ddd6; font-size: 7.3pt; }
+    .wkd-row:last-child { border-bottom: 0; }
+    .wkd-i { text-align: center; color: #4c5d54; font-weight: 700; }
+    .wkd-c { font-weight: 700; color: #073b2d; white-space: nowrap; }
+    .wkd-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 7.8pt; font-weight: 700; }
+    .wkd-s { text-align: center; font-size: 5.8pt; font-weight: 800; border-radius: 99px; padding: .3mm 0; }
+    .wkd-s.absent { color: #8f1d17; background: #ffe3df; }
+    .wkd-s.excused { color: #6a4b00; background: #f7e7b5; }
+    .wkd-empty { padding: 4mm 1mm; text-align: center; color: #7a8a81; font-size: 7.5pt; }
+    .inline-sigs { margin-top: 5mm; font-size: 8.8pt; gap: 4mm; }
+    .inline-sigs .sig { width: 46%; }
+    .inline-sigs .line { margin-top: 7mm; }
+    .footer { margin-top: 3mm; }
+  `;
+  return printDocument({ title, body: dayPages, settings, extraCSS });
+}
+
 export function printDailyReport({ date, records, students, settings, totals = new Map(), mode = "absence" }) {
   if (mode === "absence") return printAbsenceByStage({ date, records, students, settings, totals });
   const rows = records.map((r, i) => {
