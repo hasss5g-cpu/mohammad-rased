@@ -483,12 +483,12 @@ export async function renderNoor(root, settings) {
       <div><h1>جسر نور — رصد الغياب مباشرة</h1><p>جهّز بيانات الغياب من راصد، ثم رصدها في صفحة المواظبة بنور بعد تسجيل دخولك الرسمي.</p></div>
       <div class="admin-head-actions">
         <a class="btn ghost" href="${NOOR_URL}" target="_blank" rel="noopener">${icon("external", 20)} فتح نور</a>
-        <a class="btn primary" href="./noor-bridge-extension.zip?v=130" download="noor-bridge-extension.zip">${icon("download", 20)} تحميل جسر نور</a>
+        <a class="btn primary" href="./noor-bridge-extension.zip?v=140" download="noor-bridge-extension.zip">${icon("download", 20)} تحميل جسر نور</a>
       </div>
     </div>
 
     <div class="callout info" style="margin-bottom:16px">
-      <b>كيف يعمل؟</b> لا يرسل راصد بياناتك إلى أي جهة خارجية، ولا يحفظ في نور تلقائياً. أنت تسجّل دخولك في نور، وتفتح صفحة رصد المواظبة، ثم يملأ «جسر نور» الغياب في الصفحة بعد مراجعته، وتبقى خطوة <b>حفظ</b> النهائية بيدك داخل نور.
+      <b>كيف يعمل؟</b> لا يرسل راصد بياناتك إلى أي جهة خارجية. تجهّز البيانات هنا وتُنسخ تلقائياً، ثم في نور تضغط زر «رصد» فقط: يعبّئ الجسر الغياب ويضغط <b>حفظ</b> تلقائياً. راجع النتيجة داخل نور بعد ذلك.
     </div>
 
     <div class="settings-grid">
@@ -515,9 +515,9 @@ export async function renderNoor(root, settings) {
             <li>سجّل الدخول إلى <b>نظام نور</b> وافتح صفحة إدخال المواظبة للفصل.</li>
             <li>ارجع إلى راصد واضغط <b>تجهيز ونسخ بيانات نور</b> — تُنسخ البيانات تلقائياً.</li>
             <li>في صفحة نور اضغط زر <b>راصد — جسر نور</b>، ثم اضغط <b>رصد</b> فقط.</li>
-            <li>راجع الصفحة في نور واضغط <b>حفظ</b> داخل نور — هذه الخطوة لا تتم تلقائياً.</li>
+            <li>سيقوم الجسر بتعبئة الغياب والضغط على <b>حفظ</b> تلقائياً، فراجع النتيجة داخل نور.</li>
           </ol>
-          <div class="callout ok" style="margin-top:12px;font-size:.78rem">لا حاجة للصق البيانات يدوياً؛ الجسر يقرأ آخر بيانات جهّزتها من الحافظة.</div>
+          <div class="callout ok" style="margin-top:12px;font-size:.78rem">لا حاجة للصق البيانات يدوياً، ولا للضغط على حفظ؛ يكفي زر «رصد».</div>
         </div>
       </section>
     </div>
