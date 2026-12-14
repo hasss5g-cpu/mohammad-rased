@@ -483,7 +483,7 @@ export async function renderNoor(root, settings) {
       <div><h1>جسر نور — رصد الغياب مباشرة</h1><p>جهّز بيانات الغياب من راصد، ثم رصدها في صفحة المواظبة بنور بعد تسجيل دخولك الرسمي.</p></div>
       <div class="admin-head-actions">
         <a class="btn ghost" href="${NOOR_URL}" target="_blank" rel="noopener">${icon("external", 20)} فتح نور</a>
-        <a class="btn primary" href="./noor-bridge-extension.zip?v=120" download="noor-bridge-extension.zip">${icon("download", 20)} تحميل جسر نور</a>
+        <a class="btn primary" href="./noor-bridge-extension.zip?v=130" download="noor-bridge-extension.zip">${icon("download", 20)} تحميل جسر نور</a>
       </div>
     </div>
 
@@ -499,7 +499,7 @@ export async function renderNoor(root, settings) {
             <label class="field"><span class="field-label">تاريخ الغياب</span><input class="input" type="date" id="noorSyncDate" value="${noorState.date}"></label>
             <label class="field"><span class="field-label">المرحلة</span><select class="input" id="noorSyncStage"><option value="">كل المراحل</option>${STAGES.map(s => `<option value="${s.id}" ${String(noorState.stage) === String(s.id) ? "selected" : ""}>${s.name}</option>`).join("")}</select></label>
             <label class="field"><span class="field-label">الفصل</span><select class="input" id="noorSyncClass"><option value="">كل الفصول</option>${Array.from({ length: 9 }, (_, i) => i + 1).map(c => `<option value="${c}" ${String(noorState.classNo) === String(c) ? "selected" : ""}>${classLabel(c, noorState.stage)}</option>`).join("")}</select></label>
-            <div class="field"><span class="field-label">الإجراء</span><button class="btn primary" id="noorSyncGenerate">${icon("sync", 20)} تجهيز بيانات نور</button></div>
+            <div class="field"><span class="field-label">الإجراء</span><button class="btn primary" id="noorSyncGenerate">${icon("sync", 20)} تجهيز ونسخ بيانات نور</button></div>
           </div>
           <div class="callout warn" style="margin-top:12px;font-size:.8rem">
             افتح في نور صفحة <b>إدخال السلوك والمواظبة</b> لنفس الفصل والتاريخ، ثم استخدم إضافة «جسر نور». إن كانت الصفحة تعرض فصلاً واحداً، اختر نفس الفصل هنا.
@@ -512,13 +512,12 @@ export async function renderNoor(root, settings) {
         <div class="section-body">
           <ol class="list" style="font-size:.92rem;line-height:1.9">
             <li>ثبّت إضافة <b>جسر نور</b> في كروم أو إيدج (وضع المطوّر ← تحميل غير مضغوط).</li>
-            <li>سجّل الدخول إلى <b>نظام نور</b> بحساب المدرسة، وافتح صفحة إدخال المواظبة للفصل.</li>
-            <li>ارجع إلى هذه الصفحة، واضغط <b>تجهيز بيانات نور</b>، ثم <b>نسخ بيانات نور</b>.</li>
-            <li>في صفحة نور اضغط زر <b>راصد — جسر نور</b>، وألصق البيانات، ثم <b>معاينة</b>.</li>
-            <li>راجع الطلاب المطابقين وغير المطابقين، ثم اضغط <b>تنفيذ الرصد</b>.</li>
+            <li>سجّل الدخول إلى <b>نظام نور</b> وافتح صفحة إدخال المواظبة للفصل.</li>
+            <li>ارجع إلى راصد واضغط <b>تجهيز ونسخ بيانات نور</b> — تُنسخ البيانات تلقائياً.</li>
+            <li>في صفحة نور اضغط زر <b>راصد — جسر نور</b>، ثم اضغط <b>رصد</b> فقط.</li>
             <li>راجع الصفحة في نور واضغط <b>حفظ</b> داخل نور — هذه الخطوة لا تتم تلقائياً.</li>
           </ol>
-          <div class="callout ok" style="margin-top:12px;font-size:.78rem">التصميم المقصود: لا كتابة عمياء. معاينة أولاً، ثم تنفيذ، ثم حفظ يدوي منك.</div>
+          <div class="callout ok" style="margin-top:12px;font-size:.78rem">لا حاجة للصق البيانات يدوياً؛ الجسر يقرأ آخر بيانات جهّزتها من الحافظة.</div>
         </div>
       </section>
     </div>
@@ -562,6 +561,12 @@ export async function renderNoor(root, settings) {
     if (!items.length) {
       box.innerHTML = emptyState({ iconName: "search", title: "لا توجد حالات غياب", text: "لم يُرصد أي غياب في هذا اليوم/الفصل. سجّل الغياب في راصد أولاً." });
       return;
+    }
+    try {
+      await copyText(JSON.stringify(payload, null, 1));
+      toast("تم تجهيز بيانات نور ونسخها تلقائياً. افتح نور واضغط «رصد» فقط.", { type: "ok", duration: 5200 });
+    } catch (e) {
+      toast("تم تجهيز البيانات، لكن تعذر النسخ التلقائي. استخدم زر «نسخ بيانات نور».", { type: "warn", duration: 6500 });
     }
     box.innerHTML = `<div class="section-card">
       <div class="section-head"><div class="section-title">${icon("file", 22)}<div><h2>بيانات نور جاهزة</h2><p>${formatHijri(noorState.date)}هـ — ${fmt(items.length)} حالة (${fmt(excused)} بعذر، ${fmt(items.length - excused)} بدون عذر)</p></div></div></div>
