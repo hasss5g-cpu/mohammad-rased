@@ -8,12 +8,12 @@ import {
 } from "./core.js";
 import { getSettings, listStudents, getRangeRecords, totalsByStudent, studentStats, getStudent } from "./db.js";
 import { sectionCard, emptyState, toast, field, chips, modal, copyText } from "./ui.js";
-import { printRangeReport, printStudentReport, printAbsenceByStage } from "./print.js";
+import { printRangeReport, printStudentReport, printAbsenceByStage, printPerfectCertificates } from "./print.js";
 import { buildShareLink } from "./public-reports.js";
 
 const state = {
   type: "detailed", mode: "absence", excused: "all", stage: "", classNo: "", studentId: "",
-  period: "term", from: "", to: "", rows: [], summary: null, generatedAt: 0
+  period: "term", from: "", to: "", rows: [], summary: null, perfect: [], generatedAt: 0
 };
 
 export async function renderReports(root) {
@@ -32,6 +32,7 @@ export async function renderReports(root) {
         <button class="btn ghost" id="quickMonth">${icon("calendar", 20)} تقرير الشهر</button>
         <button class="btn ghost" id="quickYear">${icon("file", 20)} تقرير العام</button>
         <button class="btn soft" id="quickLateRecurring">${icon("clock", 20)} متكررو التأخر</button>
+        <button class="btn soft" id="quickPerfect">${icon("graduation", 20)} المنضبطون في الحضور</button>
       </div>
     </div>
     ${term.from > todayISO() ? `<div class="callout warn" style="margin-bottom:14px">لم تبدأ <b>${term.label}</b> بعد (تبدأ ${formatHijri(term.from)}هـ). يمكنك اختيار فترة مخصصة من الفترة الأولى، أو تعديل تواريخ الفترة من الإعدادات.</div>` : ""}
@@ -56,6 +57,7 @@ export async function renderReports(root) {
           <select class="input" id="rType">
             <option value="detailed" ${state.type === "detailed" ? "selected" : ""}>تقرير تفصيلي (سجل الحالات)</option>
             <option value="lateRecurring" ${state.type === "lateRecurring" ? "selected" : ""}>متكررو التأخر (3 مرات أو أكثر)</option>
+            <option value="perfect" ${state.type === "perfect" ? "selected" : ""}>المنضبطون في الحضور (بدون غياب أو تأخر)</option>
             <option value="byStudent" ${state.type === "byStudent" ? "selected" : ""}>إحصائي حسب الطالب</option>
             <option value="byClass" ${state.type === "byClass" ? "selected" : ""}>إحصائي حسب الفصل</option>
           </select>
@@ -148,10 +150,19 @@ export async function renderReports(root) {
     $("#rType").value = "lateRecurring"; $("#rMode").value = "late";
     generate(root, settings, students);
   });
+  $("#quickPerfect").addEventListener("click", () => {
+    state.type = "perfect"; state.mode = "all"; state.excused = "all";
+    $("#rType").value = "perfect"; $("#rMode").value = "all"; $("#rExcused").value = "all";
+    generate(root, settings, students);
+  });
   $("#rType").addEventListener("change", e => {
     if (e.target.value === "lateRecurring") {
       state.type = "lateRecurring"; state.mode = "late";
       $("#rMode").value = "late";
+      generate(root, settings, students);
+    } else if (e.target.value === "perfect") {
+      state.type = "perfect"; state.mode = "all"; state.excused = "all";
+      $("#rMode").value = "all"; $("#rExcused").value = "all";
       generate(root, settings, students);
     }
   });
@@ -212,13 +223,27 @@ async function generate(root, settings, students) {
   if (f.iso > t.iso) { toast("تاريخ البداية يجب أن يسبق تاريخ النهاية.", { type: "error" }); return; }
   state.from = f.iso; state.to = t.iso;
   if (state.type === "lateRecurring") state.mode = "late";
+  if (state.type === "perfect") state.mode = "all";
   const opts = {
     mode: state.type === "lateRecurring" ? "late" : state.mode,
-    excused: state.type === "lateRecurring" ? "" : (state.excused === "all" ? "" : state.excused),
+    excused: (state.type === "lateRecurring" || state.type === "perfect") ? "" : (state.excused === "all" ? "" : state.excused),
     stageId: state.stage || null, classNo: state.classNo || null, studentId: state.studentId || null
   };
   const records = await getRangeRecords(state.from, state.to, opts);
   state.rows = records;
+  if (state.type === "perfect") {
+    const blocked = new Set(records
+      .filter(r => r.status === "absent" || r.status === "late")
+      .map(r => r.studentId));
+    state.perfect = students.filter(s => {
+      if (state.stage && Number(s.stageId) !== Number(state.stage)) return false;
+      if (state.classNo && Number(s.classNo) !== Number(state.classNo)) return false;
+      if (state.studentId && s.id !== state.studentId) return false;
+      return !blocked.has(s.id);
+    }).sort((a, b) => a.stageId - b.stageId || a.classNo - b.classNo || a.name.localeCompare(b.name, "ar"));
+  } else {
+    state.perfect = [];
+  }
   state.summary = summarize(records);
   state.generatedAt = Date.now();
   renderResult(root, settings, students);
@@ -255,9 +280,49 @@ function recurringLateList(records, students, min = 3) {
     .sort((a, b) => b.late - a.late || a.student.name.localeCompare(b.student.name, "ar"));
 }
 
+function renderPerfectResult(box, settings) {
+  const list = state.perfect || [];
+  const total = list.length;
+  const stageCounts = STAGES.map(st => ({ st, count: list.filter(s => Number(s.stageId) === st.id).length }));
+  const summaryHTML = `<div class="report-summary">
+    <div class="cell green"><b>${fmt(total)}</b><span>إجمالي المنضبطين</span></div>
+    ${stageCounts.map(x => `<div class="cell"><b>${fmt(x.count)}</b><span>${escapeHtml(x.st.name)}</span></div>`).join("")}
+  </div>`;
+  const stageCards = STAGES.map(st => {
+    const items = list.filter(s => Number(s.stageId) === st.id);
+    const table = items.length
+      ? `<table class="data-table compact"><thead><tr><th>م</th><th>الطالب</th><th>الفصل</th><th>جوال ولي الأمر</th></tr></thead><tbody>${items.map((s, i) => `<tr>
+          <td class="num">${i + 1}</td>
+          <td><div class="name-cell"><span class="nm">${escapeHtml(s.name)}</span><span class="sub">${escapeHtml(s.studentId || "")}</span></div></td>
+          <td>${escapeHtml(classLabel(s.classNo, s.stageId))}</td>
+          <td dir="ltr">${escapeHtml(displayPhone(s.phone))}</td>
+        </tr>`).join("")}</tbody></table>`
+      : `<div class="perfect-empty">لا يوجد طلاب منضبطون في هذه المرحلة</div>`;
+    return `<section class="perfect-stage">
+      <div class="perfect-stage-head"><h3>${escapeHtml(st.name)}</h3><span class="badge green">${fmt(items.length)}</span></div>
+      ${table}
+    </section>`;
+  }).join("");
+  box.innerHTML = `${summaryHTML}
+    <div class="section-card">
+      <div class="section-head"><div class="section-title">${icon("graduation", 22)}<div><h2>الطلاب المنضبطون في الحضور</h2><p>${formatHijriLong(state.from)} — ${formatHijriLong(state.to)} — بدون غياب أو تأخر</p></div></div>
+      <div class="section-action"><button class="btn primary" id="printPerfectCerts" ${total ? "" : "disabled"}>${icon("print", 20)} طباعة شهادات شكر (${fmt(total)})</button></div></div>
+      <div class="section-body"><div class="perfect-stages">${stageCards}</div></div>
+    </div>`;
+  $("#printPerfectCerts")?.addEventListener("click", () => {
+    if (!state.perfect?.length) { toast("لا يوجد طلاب منضبطون لطباعة شهادات لهم.", { type: "warn" }); return; }
+    printPerfectCertificates({ students: state.perfect, settings, from: state.from, to: state.to, title: "شهادات شكر وتقدير" });
+    toast(`تم تجهيز ${fmt(state.perfect.length)} شهادة شكر.`);
+  });
+}
+
 function renderResult(root, settings, students) {
   const box = $("#reportResult");
   if (!box) return;
+  if (state.type === "perfect") {
+    renderPerfectResult(box, settings);
+    return;
+  }
   const rows = state.rows;
   if (!rows.length) {
     box.innerHTML = `<div class="table-wrap">${emptyState({ iconName: "search", title: "لا توجد سجلات مطابقة", text: "جرّب توسيع الفترة أو تغيير الفلاتر." })}</div>`;
@@ -358,6 +423,24 @@ function renderResult(root, settings, students) {
 }
 
 async function doPrint(settings, students) {
+  if (state.type === "perfect") {
+    const list = state.perfect || [];
+    if (!list.length) { toast("لا يوجد طلاب منضبطون في الفترة المحددة.", { type: "warn" }); return; }
+    printRangeReport({
+      title: "الطلاب المنضبطون في الحضور", from: state.from, to: state.to, settings,
+      rows: list,
+      columns: [
+        { key: "i", label: "م", render: (r, i) => String(i + 1) },
+        { key: "name", label: "الطالب", render: r => r.name },
+        { key: "sid", label: "رقم الطالب", render: r => r.studentId || "—" },
+        { key: "stage", label: "المرحلة", render: r => stageName(r.stageId) },
+        { key: "class", label: "الفصل", render: r => classLabel(r.classNo, r.stageId) },
+        { key: "phone", label: "جوال ولي الأمر", render: r => displayPhone(r.phone) }
+      ],
+      summary: `<b>الطلاب المنضبطون:</b> ${fmt(list.length)} طالباً — بدون غياب أو تأخر خلال الفترة.`
+    });
+    return;
+  }
   if (!state.rows.length) { toast("اعرض التقرير أولاً.", { type: "warn" }); return; }
   if (state.type === "lateRecurring") {
     const list = recurringLateList(state.rows, students, 3);
@@ -452,6 +535,14 @@ async function doPrint(settings, students) {
 }
 
 function doExport() {
+  if (state.type === "perfect") {
+    const list = state.perfect || [];
+    if (!list.length) { toast("لا يوجد طلاب منضبطون للتصدير.", { type: "warn" }); return; }
+    const out = list.map((s, i) => [String(i + 1), s.name, s.studentId || "", displayPhone(s.phone), stageName(s.stageId), classLabel(s.classNo, s.stageId)]);
+    download(`rased-perfect-${state.from}-${state.to}.csv`, toCSV(["م", "الطالب", "رقم الطالب", "جوال ولي الأمر", "المرحلة", "الفصل"], out), "text/csv;charset=utf-8");
+    toast("تم تصدير الطلاب المنضبطين بصيغة CSV.");
+    return;
+  }
   if (!state.rows.length) { toast("اعرض التقرير أولاً.", { type: "warn" }); return; }
   if (state.type === "lateRecurring") {
     listStudents().then(list => {
