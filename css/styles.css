@@ -1554,3 +1554,18 @@ select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csv
 }
 
 /* ---------------- التقرير الأسبوعي ---------------- */
+
+/* ---------------- تقرير المنضبطين ---------------- */
+.perfect-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 12px; }
+.perfect-stage { border: 1px solid #d9e2dd; border-radius: 12px; overflow: hidden; background: #fff; min-width: 0; }
+.perfect-stage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; background: #edf5ef; border-bottom: 1px solid #d9e2dd; }
+.perfect-stage-head h3 { margin: 0; font-size: .9rem; color: #0b513d; }
+.perfect-stage table { margin: 0; }
+.perfect-stage .data-table.compact { font-size: .76rem; }
+.perfect-stage .data-table.compact th, .perfect-stage .data-table.compact td { padding: 6px 7px; }
+.perfect-empty { padding: 18px 10px; text-align: center; color: #7a8a81; font-size: .8rem; }
+@media (max-width: 850px) {
+  .perfect-stages { grid-template-columns: 1fr; }
+}
+
+/* ---------------- نهاية تقرير المنضبطين ---------------- */
