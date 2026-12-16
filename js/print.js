@@ -432,6 +432,50 @@ export function printWeeklyAbsenceByDay({ days = [], records = [], students = []
   return printDocument({ title, body: dayPages, settings, extraCSS });
 }
 
+export function printPerfectCertificates({ students = [], settings = {}, from = "", to = "", title = "شهادات شكر وتقدير" } = {}) {
+  const pages = (students || []).map(s => `<section class="cert-page">
+    <div class="cert-inner">
+      <div class="cert-top">المملكة العربية السعودية</div>
+      <div class="cert-school">${escapeHtml(settings?.school?.name || "")}</div>
+      <div class="cert-bism">بسم الله الرحمن الرحيم</div>
+      <div class="cert-title">شهادة شكر وتقدير</div>
+      <div class="cert-student-label">تُمنح هذه الشهادة للطالب</div>
+      <div class="cert-name">${escapeHtml(s.name)}</div>
+      <div class="cert-class">${escapeHtml(stageName(s.stageId))} — ${escapeHtml(classLabel(s.classNo, s.stageId))}</div>
+      <p class="cert-text">تقديراً لانتظامه في الحضور وعدم تسجيل أي غياب أو تأخر خلال الفترة من <b>${formatHijriLong(from)}</b> إلى <b>${formatHijriLong(to)}</b>.</p>
+      <p class="cert-dua">سائلاً الله له دوام التوفيق والنجاح.</p>
+      <div class="cert-sigs">
+        <div class="cert-sig"><b>قائد المدرسة</b><div class="cert-line"></div><span>${escapeHtml(settings?.school?.principal || "")}</span></div>
+        <div class="cert-sig"><b>وكيل شؤون الطلاب</b><div class="cert-line"></div><span>الحسن بن عمر المعشي</span></div>
+      </div>
+      <div class="cert-date">${formatHijri(todayISO())}هـ</div>
+    </div>
+  </section>`).join("");
+  const extraCSS = `
+    @page { size: A4 portrait; margin: 0; }
+    .footer { display: none; }
+    .cert-page { width: 210mm; height: 297mm; padding: 12mm; box-sizing: border-box; page-break-after: always; break-after: page; background: #fff; }
+    .cert-page:last-child { page-break-after: auto; break-after: auto; }
+    .cert-inner { height: 100%; border: 4px double #0b6b4f; border-radius: 5mm; padding: 14mm 16mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; background: linear-gradient(180deg, #fbfdfb 0%, #f2f8f3 100%); }
+    .cert-inner::before { content: ""; position: absolute; inset: 5mm; border: 1px solid #c4a34a; border-radius: 3mm; pointer-events: none; }
+    .cert-top { font-size: 11pt; color: #5c6b61; margin-bottom: 1mm; }
+    .cert-school { font-size: 15pt; font-weight: 800; color: #0b513d; margin-bottom: 7mm; }
+    .cert-bism { font-size: 12pt; color: #7a6330; margin-bottom: 5mm; }
+    .cert-title { font-size: 34pt; font-weight: 900; color: #0b513d; margin: 2mm 0 9mm; letter-spacing: -.5px; }
+    .cert-student-label { font-size: 13pt; color: #40564b; margin-bottom: 3mm; }
+    .cert-name { font-size: 30pt; font-weight: 900; color: #111; border-bottom: 2px solid #c4a34a; min-width: 130mm; padding: 0 10mm 3mm; margin-bottom: 4mm; line-height: 1.3; }
+    .cert-class { font-size: 14pt; color: #334155; margin-bottom: 9mm; }
+    .cert-text { font-size: 14pt; line-height: 2; color: #222; max-width: 150mm; margin: 0 0 4mm; }
+    .cert-dua { font-size: 14pt; color: #0b513d; font-weight: 700; margin-bottom: 12mm; }
+    .cert-sigs { display: flex; justify-content: space-between; gap: 20mm; width: 145mm; margin-bottom: 7mm; }
+    .cert-sig { width: 62mm; font-size: 11pt; color: #334155; }
+    .cert-line { border-top: 1px dotted #555; margin: 13mm 0 1.5mm; }
+    .cert-sig span { font-size: 10pt; color: #555; }
+    .cert-date { font-size: 10pt; color: #6b7280; }
+  `;
+  return printDocument({ title, body: pages, settings, includeHeader: false, extraCSS });
+}
+
 export function printDailyReport({ date, records, students, settings, totals = new Map(), mode = "absence" }) {
   if (mode === "absence") return printAbsenceByStage({ date, records, students, settings, totals });
   const rows = records.map((r, i) => {
